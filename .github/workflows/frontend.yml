@@ -10,6 +10,9 @@ on:
 permissions:
   contents: read
 
+env:
+  DOCKERFILE_SHA256: 6fc9e47a9bd043d5cb06ab65344dc08a3d996118afc933b2fb253ec9d6c502d4
+
 concurrency:
   group: frontend-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -39,6 +42,9 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Check the approved API Dockerfile before merge
+        working-directory: .
+        run: echo "$DOCKERFILE_SHA256  Dockerfile" | sha256sum --check --strict
       - name: Detect frontend changes on main
         id: web-inputs
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -178,7 +184,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(uname -m)" = aarch64
-          echo 'a72447613f16358accfa398b093ec6d4d2e152b65d5324063078c1e10381b84b  Dockerfile' | sha256sum --check --strict
+          echo "$DOCKERFILE_SHA256  Dockerfile" | sha256sum --check --strict
           docker buildx create --driver docker-container --use
           git archive "$GITHUB_SHA" -- Dockerfile Cargo.toml Cargo.lock src/lib.rs crates assets web/package.json web/package-lock.json web/server web/src/backup-format.ts web/scripts/build-wasm.sh web/scripts/build-server.mjs | \
             docker buildx build --platform linux/arm64 --provenance=false \
