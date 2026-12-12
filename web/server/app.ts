@@ -7,8 +7,8 @@ import { bodyLimit } from 'hono/body-limit';
 import { betterAuth } from 'better-auth';
 import { getMigrations } from 'better-auth/db/migration';
 import { randomBytes } from 'node:crypto';
-import type { Store } from './store';
-import type { EnginePool, Evaluation, Job } from './engine-pool';
+import type { Account, Store } from './store';
+import type { EnginePool } from './engine-pool';
 const MAX_BINARY = 8 * 1024 * 1024;
 const profiles = new Set(['keyboard', 'touch']);
 export type Identity = {
@@ -62,7 +62,7 @@ export async function createApp(store: Store, pool: Pick<EnginePool, 'run'>, con
   });
   const { runMigrations } = await getMigrations(auth.options);
   await runMigrations();
-  store.migrate();
+  await store.migrate();
   const identity =
     config.resolveSession ??
     (async (headers: Headers) => (await auth.api.getSession({ headers }))?.user ?? null);
@@ -112,7 +112,10 @@ export async function createApp(store: Store, pool: Pick<EnginePool, 'run'>, con
       return c.json({ error: 'The account service is busy. Retry shortly.' }, 503);
     return next();
   });
-  app.get('/health', (c) => c.json({ ok: true, service: 'dojo-api', providers }));
+  app.get('/health', async (c) => {
+    await store.db.query('SELECT 1');
+    return c.json({ ok: true, service: 'dojo-api', providers });
+  });
   app.get('/api/session', async (c) =>
     c.json({ user: await identity(c.req.raw.headers), providers }),
   );
@@ -136,23 +139,26 @@ export async function createApp(store: Store, pool: Pick<EnginePool, 'run'>, con
   app.use('/api/language/*', authenticated);
   app.use('/api/account/*', authenticated);
 
-  app.get('/api/language', (c) => {
+  app.get('/api/language', async (c) => {
     const owner = c.get('user').id;
     if (c.req.query('owner') !== undefined && c.req.query('owner') !== owner)
       return c.json({ error: 'The signed-in account changed. Reopen this page.' }, 409);
     const after = Number(c.req.query('after') || 0);
     if (!Number.isSafeInteger(after) || after < 0) return c.json({ error: 'Invalid cursor' }, 400);
-    const rows = store.db
-      .prepare(
-        'SELECT rowid AS seq,packet FROM dojo_language WHERE owner=? AND rowid>? ORDER BY rowid LIMIT 100',
-      )
-      .all(owner, after) as { seq: number; packet: Buffer }[];
-    return c.json({
-      epoch: store.epoch(owner),
-      records: rows.map((r) => r.packet.toString('base64')),
-      sequences: rows.map((r) => r.seq),
-      cursor: rows.at(-1)?.seq ?? after,
-      more: rows.length === 100,
+    return store.account(owner, async (a) => {
+      const rows = (
+        await a.db.query<{ seq: number; packet: Buffer }>(
+          'SELECT seq::float8 AS seq,packet FROM dojo_language WHERE owner=$1 AND seq>$2 ORDER BY dojo_language.seq LIMIT 100',
+          [owner, after],
+        )
+      ).rows;
+      return c.json({
+        epoch: a.epoch,
+        records: rows.map((r) => r.packet.toString('base64')),
+        sequences: rows.map((r) => r.seq),
+        cursor: rows.at(-1)?.seq ?? after,
+        more: rows.length === 100,
+      });
     });
   });
   app.post('/api/language/import', async (c) => {
@@ -161,17 +167,9 @@ export async function createApp(store: Store, pool: Pick<EnginePool, 'run'>, con
       cursor = Number(c.req.query('cursor'));
     if (c.req.query('owner') !== undefined && c.req.query('owner') !== owner)
       return c.json({ error: 'The signed-in account changed. Reopen this page.' }, 409);
-    const latest = () =>
-      Number(
-        (
-          store.db
-            .prepare('SELECT COALESCE(MAX(rowid),0) AS n FROM dojo_language WHERE owner=?')
-            .get(owner) as { n: number }
-        ).n,
-      );
-    const unchanged = () =>
-      epoch === store.epoch(owner) && Number.isSafeInteger(cursor) && cursor === latest();
-    if (!unchanged())
+    const unchanged = async (a: Account) =>
+      epoch === a.epoch && Number.isSafeInteger(cursor) && cursor === (await a.lastActivity());
+    if (!(await store.account(owner, unchanged)))
       return c.json({ error: 'Account activity changed. Preview the backup again.' }, 409);
     try {
       const parsed = await parseBackup(new Uint8Array(await c.req.arrayBuffer()));
@@ -186,31 +184,36 @@ export async function createApp(store: Store, pool: Pick<EnginePool, 'run'>, con
         });
         const id = String((result.summary!.activity as { id: string }).id);
         const bytes = Buffer.from(f.bytes),
-          known =
-            incoming.get(id) ||
-            (
-              store.db
-                .prepare('SELECT packet FROM dojo_language WHERE owner=? AND id=?')
-                .get(owner, id) as { packet: Buffer } | undefined
-            )?.packet;
+          known = incoming.get(id);
         if (known) {
           if (!known.equals(bytes))
             throw new Error('Conflicting activity ID. Nothing was imported.');
           duplicates++;
         } else incoming.set(id, bytes);
       }
-      if (!unchanged())
-        return c.json({ error: 'Account activity changed. Preview the backup again.' }, 409);
-      store.db.transaction(() => {
-        const insert = store.db.prepare(
-          'INSERT INTO dojo_language(owner,id,packet,created) VALUES(?,?,?,?)',
-        );
-        let created = Date.now();
-        for (const [id, packet] of incoming) insert.run(owner, id, packet, created++);
-      })();
-      return c.json({ imported: incoming.size, duplicates });
+      return await store.account(owner, async (a) => {
+        if (!(await unchanged(a)))
+          return c.json({ error: 'Account activity changed. Preview the backup again.' }, 409);
+        let created = Date.now(),
+          imported = 0;
+        for (const [id, packet] of incoming) {
+          const known = await a.activity(id);
+          if (known) {
+            if (!known.packet.equals(packet))
+              throw new Error('Conflicting activity ID. Nothing was imported.');
+            duplicates++;
+          } else {
+            await a.addActivity(id, packet, created++);
+            imported++;
+          }
+        }
+        return c.json({ imported, duplicates });
+      });
     } catch (error) {
-      return c.json({ error: error instanceof Error ? error.message : 'Invalid backup' }, 400);
+      return c.json(
+        { error: error instanceof Error && !('code' in error) ? error.message : 'Invalid backup' },
+        400,
+      );
     }
   });
   app.post('/api/language', async (c) => {
@@ -218,7 +221,7 @@ export async function createApp(store: Store, pool: Pick<EnginePool, 'run'>, con
       body = await c.req.json();
     if (body.owner !== undefined && body.owner !== owner)
       return c.json({ error: 'The signed-in account changed. Reopen this page.' }, 409);
-    if (body.epoch !== store.epoch(owner))
+    if (body.epoch !== (await store.epoch(owner)))
       return c.json({ error: 'Activity was reset. Refresh before continuing.' }, 410);
     if (typeof body.packet !== 'string' || body.packet.length > 90000)
       return c.json({ error: 'Invalid activity' }, 400);
@@ -229,53 +232,59 @@ export async function createApp(store: Store, pool: Pick<EnginePool, 'run'>, con
     } catch {
       return c.json({ error: 'Invalid activity or content version' }, 400);
     }
-    if (body.epoch !== store.epoch(owner)) return c.json({ error: 'Activity was reset.' }, 410);
-    const a = (result.summary as { activity: { id: string } }).activity;
-    const existing = store.db
-      .prepare('SELECT packet FROM dojo_language WHERE owner=? AND id=?')
-      .get(owner, a.id) as { packet: Buffer } | undefined;
-    if (existing && !existing.packet.equals(packet))
-      return c.json({ error: 'Activity ID already exists' }, 409);
-    store.db
-      .prepare('INSERT OR IGNORE INTO dojo_language(owner,id,packet,created) VALUES(?,?,?,?)')
-      .run(owner, a.id, packet, Date.now());
-    const row = store.db
-      .prepare('SELECT rowid AS seq FROM dojo_language WHERE owner=? AND id=?')
-      .get(owner, a.id) as { seq: number };
-    return c.json({ saved: true, seq: row.seq });
+    const id = (result.summary as { activity: { id: string } }).activity.id;
+    return store.account(owner, async (a) => {
+      if (body.epoch !== a.epoch) return c.json({ error: 'Activity was reset.' }, 410);
+      const existing = await a.activity(id);
+      if (existing && !existing.packet.equals(packet))
+        return c.json({ error: 'Activity ID already exists' }, 409);
+      const seq = existing?.seq ?? (await a.addActivity(id, packet, Date.now()));
+      return c.json({ saved: true, seq });
+    });
   });
 
-  async function getProfile(owner: string, input: string) {
-    let row = store.profile(owner, input);
-    if (!row) {
-      const result = await pool.run({
-        state: new Uint8Array(),
-        action: 'initialize',
-      });
-      row = store.initialize(owner, input, result.state);
-    }
-    return row;
+  async function getProfile(owner: string, input: string, expected?: string) {
+    const initial = await store.account(owner, async (a) => ({
+      epoch: a.epoch,
+      row: await a.profile(input),
+    }));
+    if (expected !== undefined && initial.epoch !== expected) return undefined;
+    if (initial.row) return initial.row;
+    const result = await pool.run({ state: new Uint8Array(), action: 'initialize' });
+    return store.account(owner, async (a) =>
+      a.epoch === initial.epoch ? a.initialize(input, result.state) : undefined,
+    );
   }
   app.get('/api/profile/:input', async (c) => {
     const input = c.req.param('input');
     if (!profiles.has(input)) return c.json({ error: 'Unknown input profile' }, 400);
-    const row = await getProfile(c.get('user').id, input);
-    const history = store.history(row.owner, input, Number.MAX_SAFE_INTEGER);
-    return c.json({
-      epoch: store.epoch(row.owner),
-      state: row.state.toString('base64'),
-      revision: row.revision,
-      records: history.map((r) => r.record.toString('base64')),
-      cursor: history.length === 100 ? history.at(-1)!.seq : null,
+    const owner = c.get('user').id;
+    if (!(await getProfile(owner, input)))
+      return c.json({ error: 'Progress was reset. Refresh this profile before continuing.' }, 410);
+    return store.account(owner, async (a) => {
+      const row = await a.profile(input);
+      if (!row)
+        return c.json(
+          { error: 'Progress was reset. Refresh this profile before continuing.' },
+          410,
+        );
+      const history = await a.history(input, Number.MAX_SAFE_INTEGER);
+      return c.json({
+        epoch: a.epoch,
+        state: row.state.toString('base64'),
+        revision: row.revision,
+        records: history.map((r) => r.record.toString('base64')),
+        cursor: history.length === 100 ? history.at(-1)!.seq : null,
+      });
     });
   });
-  app.get('/api/records/:input', (c) => {
+  app.get('/api/records/:input', async (c) => {
     const input = c.req.param('input');
     if (!profiles.has(input)) return c.json({ error: 'Unknown input profile' }, 400);
     const before = Number(c.req.query('before') || Number.MAX_SAFE_INTEGER);
     if (!Number.isSafeInteger(before) || before < 1)
       return c.json({ error: 'Invalid history cursor' }, 400);
-    const rows = store.history(c.get('user').id, input, before);
+    const rows = await store.history(c.get('user').id, input, before);
     return c.json({
       records: rows.map((r) => r.record.toString('base64')),
       cursor: rows.length === 100 ? rows.at(-1)!.seq : null,
@@ -285,8 +294,8 @@ export async function createApp(store: Store, pool: Pick<EnginePool, 'run'>, con
     const input = c.req.param('input');
     if (!profiles.has(input)) return c.json({ error: 'Unknown input profile' }, 400);
     const body = await c.req.json();
-    const row = await getProfile(c.get('user').id, input);
-    if (body.epoch !== store.epoch(row.owner))
+    const row = await getProfile(c.get('user').id, input, body.epoch ?? null);
+    if (!row)
       return c.json(
         {
           error: 'Progress was reset. Refresh this profile before continuing.',
@@ -317,23 +326,21 @@ export async function createApp(store: Store, pool: Pick<EnginePool, 'run'>, con
       action: body.action,
       values: body,
     });
-    if (body.epoch !== store.epoch(row.owner))
-      return c.json({ error: 'Progress was reset. Refresh this profile before continuing.' }, 410);
-    const changed = store.db
-      .prepare(
-        'UPDATE dojo_profiles SET state=?,revision=revision+1 WHERE owner=? AND input=? AND revision=?',
-      )
-      .run(Buffer.from(result.state), row.owner, input, row.revision);
-    if (!changed.changes)
-      return c.json(
-        {
-          error: 'Another device updated this profile. Refresh before continuing.',
-        },
-        409,
-      );
-    return c.json({
-      state: Buffer.from(result.state).toString('base64'),
-      revision: row.revision + 1,
+    return store.account(row.owner, async (a) => {
+      if (body.epoch !== a.epoch)
+        return c.json(
+          { error: 'Progress was reset. Refresh this profile before continuing.' },
+          410,
+        );
+      if (!(await a.update(input, result.state, row.revision)))
+        return c.json(
+          { error: 'Another device updated this profile. Refresh before continuing.' },
+          409,
+        );
+      return c.json({
+        state: Buffer.from(result.state).toString('base64'),
+        revision: row.revision + 1,
+      });
     });
   });
   app.post('/api/blocks', async (c) => {
@@ -356,97 +363,77 @@ export async function createApp(store: Store, pool: Pick<EnginePool, 'run'>, con
         },
         410,
       );
-    if (body.epoch !== store.epoch(owner))
-      return c.json(
-        {
-          error:
-            'Progress was reset on another device. This older result cannot restore deleted history.',
-        },
-        410,
-      );
-    const row = await getProfile(owner, body.profile);
-    if (body.epoch !== store.epoch(owner)) return resetResponse();
-    if (store.db.prepare('SELECT 1 FROM dojo_blocks WHERE owner=? AND id=?').get(owner, body.id))
+    const row = await getProfile(owner, body.profile, body.epoch ?? null);
+    if (!row) return resetResponse();
+    const duplicate = await store.account(owner, async (a) => {
+      if (body.epoch !== a.epoch) return resetResponse();
+      if (!(await a.hasBlock(body.id))) return null;
+      const current = (await a.profile(body.profile))!;
       return c.json({
-        state: row.state.toString('base64'),
-        revision: row.revision,
+        state: current.state.toString('base64'),
+        revision: current.revision,
         duplicate: true,
         conflict: false,
       });
+    });
+    if (duplicate) return duplicate;
     const packet = Buffer.from(body.packet, 'base64');
     if (packet.length > MAX_BINARY) return c.json({ error: 'Block is too large' }, 413);
-    let apply = body.baseRevision === row.revision;
-    let result = await pool.run({ state: row.state, packet, apply });
-    if (body.epoch !== store.epoch(owner)) return resetResponse();
-    // A different request may have committed while the worker evaluated this block.
-    if (apply && store.profile(owner, body.profile)!.revision !== row.revision) {
-      apply = false;
-      result = await pool.run({
-        state: store.profile(owner, body.profile)!.state,
-        packet,
-        apply: false,
+    // If a competing save wins, re-evaluate once outside the transaction as a retained conflict.
+    let apply = body.baseRevision === row.revision,
+      state = row.state;
+    for (;;) {
+      const result = await pool.run({ state, packet, apply });
+      const response = await store.account(owner, async (a) => {
+        if (body.epoch !== a.epoch) return resetResponse();
+        const current = (await a.profile(body.profile))!;
+        const existing = await a.hasBlock(body.id);
+        if (!existing && apply && current.revision !== row.revision) {
+          state = current.state;
+          return null;
+        }
+        const summary = result.summary!;
+        if (!existing) {
+          await a.addBlock({
+            id: body.id,
+            input: body.profile,
+            applied: apply,
+            record: result.record!,
+            packet,
+            created: Date.now(),
+            summary,
+          });
+          if (
+            apply &&
+            summary.source === 'guided' &&
+            !(await a.update(body.profile, result.state, current.revision))
+          )
+            throw new Error('Profile changed during final commit');
+        }
+        const saved = (await a.profile(body.profile))!;
+        return c.json({
+          state: saved.state.toString('base64'),
+          revision: saved.revision,
+          summary,
+          conflict: !existing && !apply,
+          duplicate: existing,
+        });
       });
+      if (response) return response;
+      apply = false;
     }
-    // No await separates this generation check from the synchronous transaction.
-    if (body.epoch !== store.epoch(owner)) return resetResponse();
-    const summary = result.summary!;
-    const saved = store.db.transaction(() => {
-      const existing = store.db
-        .prepare('SELECT 1 FROM dojo_blocks WHERE owner=? AND id=?')
-        .get(owner, body.id);
-      if (existing) return false;
-      const current = store.profile(owner, body.profile)!;
-      if (apply && current.revision !== row.revision)
-        throw new Error('Profile changed during final commit; retry the retained block.');
-      store.db
-        .prepare(
-          'INSERT INTO dojo_blocks(id,owner,input,source,applied,record,packet,created,kind,attempt,final_accuracy,targets,decision,pace,interrupted,completed) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-        )
-        .run(
-          body.id,
-          owner,
-          body.profile,
-          String(summary.source),
-          apply ? 1 : 0,
-          Buffer.from(result.record!),
-          packet,
-          Date.now(),
-          String(summary.kind),
-          summary.attempt as number | null,
-          summary.finalAccuracy as number | null,
-          Number(summary.targets),
-          String(summary.decision),
-          String(summary.pace),
-          summary.interrupted as string | null,
-          summary.completed ? 1 : 0,
-        );
-      if (apply && summary.source === 'guided')
-        store.db
-          .prepare('UPDATE dojo_profiles SET state=?,revision=revision+1 WHERE owner=? AND input=?')
-          .run(Buffer.from(result.state), owner, body.profile);
-      return true;
-    })();
-    const current = store.profile(owner, body.profile)!;
-    return c.json({
-      state: current.state.toString('base64'),
-      revision: current.revision,
-      summary,
-      conflict: !apply,
-      duplicate: !saved,
-    });
   });
-  app.get('/api/account/history', (c) => {
-    const rows = store.db
-      .prepare(
-        'SELECT id,input,source,applied,created,kind,attempt,final_accuracy,targets,decision,pace,interrupted,completed FROM dojo_blocks WHERE owner=? ORDER BY seq DESC LIMIT 100',
-      )
-      .all(c.get('user').id);
+  app.get('/api/account/history', async (c) => {
+    const { rows } = await store.db.query(
+      'SELECT id,input,source,applied,created::float8 AS created,kind,attempt,final_accuracy,targets,decision,pace,interrupted,completed FROM dojo_blocks WHERE owner=$1 ORDER BY seq DESC LIMIT 100',
+      [c.get('user').id],
+    );
     return c.json({ records: rows });
   });
   app.get(
     '/api/account/export',
-    (c) =>
-      new Response(store.export(c.get('user').id), {
+    async (c) =>
+      new Response(new Uint8Array(await store.export(c.get('user').id)), {
         headers: {
           'Content-Type': 'application/octet-stream',
           'Content-Disposition': 'attachment; filename="dih-dah-dojo.cwweb"',
@@ -456,11 +443,13 @@ export async function createApp(store: Store, pool: Pick<EnginePool, 'run'>, con
   );
   app.post('/api/account/import/preview', async (c) => {
     try {
-      const owner = c.get('user').id,
-        epoch = store.epoch(owner),
-        before = baseline(store, owner);
+      const owner = c.get('user').id;
+      const { epoch, before } = await store.account(owner, async (a) => ({
+        epoch: a.epoch,
+        before: await baseline(a),
+      }));
       const data = await validateAccount(new Uint8Array(await c.req.arrayBuffer()), pool);
-      if (epoch !== store.epoch(owner) || before !== baseline(store, owner))
+      if (before !== (await store.account(owner, baseline)))
         return c.json({ error: 'Progress changed during preview. Choose the file again.' }, 409);
       return c.json({
         epoch,
@@ -472,7 +461,10 @@ export async function createApp(store: Store, pool: Pick<EnginePool, 'run'>, con
         legacy: data.legacy,
       });
     } catch (error) {
-      return c.json({ error: error instanceof Error ? error.message : 'Invalid backup' }, 400);
+      return c.json(
+        { error: error instanceof Error && !('code' in error) ? error.message : 'Invalid backup' },
+        400,
+      );
     }
   });
   app.post('/api/account/import', async (c) => {
@@ -480,26 +472,32 @@ export async function createApp(store: Store, pool: Pick<EnginePool, 'run'>, con
       query = c.req.query();
     if (query.confirmation !== 'RESTORE')
       return c.json({ error: 'Type RESTORE to replace progress.' }, 400);
-    const unchanged = () =>
-      query.epoch === store.epoch(owner) && query.baseline === baseline(store, owner);
-    if (!unchanged()) return c.json({ error: 'Progress changed. Preview the backup again.' }, 409);
+    const unchanged = async (a: Account) =>
+      query.epoch === a.epoch && query.baseline === (await baseline(a));
+    if (!(await store.account(owner, unchanged)))
+      return c.json({ error: 'Progress changed. Preview the backup again.' }, 409);
     try {
       const data = await validateAccount(new Uint8Array(await c.req.arrayBuffer()), pool);
       if (data.digest !== query.digest)
         return c.json({ error: 'The selected backup changed. Preview it again.' }, 400);
-      if (!unchanged())
-        return c.json({ error: 'Progress changed. Preview the backup again.' }, 409);
-      commitAccount(store, owner, data);
-      return c.json({ restored: true, epoch: store.epoch(owner) });
+      return await store.account(owner, async (a) => {
+        if (!(await unchanged(a)))
+          return c.json({ error: 'Progress changed. Preview the backup again.' }, 409);
+        await commitAccount(a, data);
+        return c.json({ restored: true, epoch: a.epoch });
+      });
     } catch (error) {
-      return c.json({ error: error instanceof Error ? error.message : 'Invalid backup' }, 400);
+      return c.json(
+        { error: error instanceof Error && !('code' in error) ? error.message : 'Invalid backup' },
+        400,
+      );
     }
   });
   app.post('/api/account/reset', async (c) => {
     const body = await c.req.json();
     if (body.confirmation !== 'DELETE')
       return c.json({ error: 'Type DELETE to reset progress.' }, 400);
-    store.reset(c.get('user').id);
+    await store.reset(c.get('user').id);
     return c.json({ ok: true });
   });
   app.post('/api/account/delete', async (c) => {

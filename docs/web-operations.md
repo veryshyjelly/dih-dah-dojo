@@ -26,43 +26,52 @@ database only; never start a stale writer.
 
 Build from the repository root (`docker build --platform linux/arm64 -t dojo-api .`).
 The build compiles the locked Rust WASM engine, bundles the Node server and worker,
-and checks native SQLite. Keep the Rust and wasm-bindgen versions aligned with CI.
-Local development still binds `127.0.0.1`. The container uses `DOJO_BIND=0.0.0.0`,
-port 8787, a read-only root, writable `/tmp` and a writable `/data` claim owned by
-UID/GID 1000. Do not expose it via host ports or a public load balancer.
+and checks the PostgreSQL driver and offline SQLite reader. The running API uses
+only PostgreSQL. Keep the Rust and wasm-bindgen versions aligned with CI.
+Local development binds `127.0.0.1`. Production binds `DOJO_BIND=0.0.0.0` on
+port 8787, with a read-only root and writable `/tmp`. Never expose a host port.
 
-Provision a separate runtime Secret with only `APP_ORIGIN`, `API_ORIGIN` (the same
-HTTPS studio origin, no trailing slashes), the **original** `AUTH_SECRET`, and
-`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`.
-Never import old filesystem paths, overrides, or secrets into the build or Git.
-Keep `/data/dojo.sqlite` and its WAL on the same local filesystem. The service
-refuses a missing database, missing core tables or incomplete provider settings.
-It does not authenticate the contents of a restored database: verify it separately.
+Use a Dojo-only runtime Secret for `DATABASE_URL` pointing at a dedicated
+PostgreSQL database and role, both HTTPS origins, the **original** `AUTH_SECRET`,
+`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID` and
+`GITHUB_CLIENT_SECRET`. Never put them in Git, build arguments or client variables.
+Permit the API to reach only the intended database service on TCP 5432 in
+addition to existing provider and DNS egress. Deny access to other applications’
+databases. Do not grant the application cluster administration or role creation.
 
-## Releases and rollback
+## SQLite handover (operator only)
 
-1. Review the Dockerfile hash and tracked build inputs in private infrastructure.
-   A successful main push workflow qualifies a Zot candidate, not a deployment.
-   Promote an immutable digest through the scoped Helm diff and apply process.
-2. Rehearse a consistent SQLite restore on a private claim. Check `PRAGMA integrity_check`,
-   `PRAGMA foreign_key_check`, provider links, profile generations, block and language
-   counts against the source. Check `/health`, unauthenticated rejection and exact
-   origin handling. Do not route public requests to the rehearsal.
-3. At approved handover, stop the original writer and its automatic restart, take
-   a final consistent SQLite snapshot including committed WAL data (SQLite backup API,
-   not a live main-file copy), repeat verification and start one replacement only.
-   Keep the original state private and intact. Use Recreate, not rolling updates.
-4. Allow only the gateway to call the API and DNS plus outbound provider HTTPS.
-   Verify actual isolation. Test the authenticated gateway path. Confirm
-   `/health` reports both providers, a valid existing session sees the same account,
-   fresh Google and GitHub sign-ins work and a retried block advances progress once.
-5. Before new writes, stop the replacement before any operator-approved return to the original system.
-   After writes, fence both sides and reconcile the latest database and schema first.
-   Never resume a stale copy. Preserve browser outboxes and reset generations.
+1. Pause automatic backend promotion. Review the workflow and Dockerfile hashes,
+   verified ARM64 image digest, persistent storage and network policies. Provision
+   an empty UTF-8 database owned by the Dojo login. Do not use another app's DB.
+2. Rehearse on a separate empty database. Create a consistent SQLite snapshot via
+   the online backup API, not a main-file copy of a WAL database. Keep the snapshot
+   and the original volume private; both contain session and OAuth credentials.
+   Mount the frozen snapshot read-only in a private one-shot job, supply the target
+   `DATABASE_URL` via Secret, and run from the new API image:
 
-## Local snapshots
+   ```sh
+   node server-dist/migrate.mjs /snapshot/dojo.sqlite
+   ```
 
-The existing service checks hourly and at startup for the UTC day's SQLite snapshot
-in `/data/backups`, retaining 14 daily files. These contain credentials and learner
-history. Keep them private; same-volume snapshots cannot protect against disk loss.
-No external backup schedule is installed. Account exports are not database restores.
+   The importer verifies integrity and foreign keys, requires the exact eight
+   source tables, refuses existing data, and verifies each inserted value and
+   count. It preserves auth timestamps, binary packets, block high water marks and
+   language cursors. Schema creation can leave empty tables after failure; only
+   a successful copy commits `dojo_cutover` alongside the data. Never set that
+   marker manually. Account `.cwweb` exports do not contain login data.
+3. For final handover block ingress and stop the old writer and automatic restart.
+   Take a **new** consistent snapshot including committed WAL data. Repeat the
+   import against a fresh final database, verify totals and provider links, and
+   keep the source PVC. Replace the API image and configuration as a single
+   reviewed release. Start only one writer. No runtime SQLite mount is required.
+4. Validate `/health`, `/api/session`, both provider callbacks and an existing
+   signed browser session. Confirm the same training history, account export and
+   retry deduplication before restoring normal service. Record the verified Git
+   revision and digest in Cantor's release journal before resuming automation.
+5. Before any new writes, stop the replacement before a coordinated rollback to
+   the original volume. After any PostgreSQL writes, fence both sides and reconcile
+   latest state first. Never automatically restart SQLite from an old release.
+
+The service no longer writes rotating SQLite files. Use a controlled PostgreSQL
+checkpoint for maintenance; this release does not install scheduled backups.

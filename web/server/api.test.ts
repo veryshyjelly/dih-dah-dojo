@@ -6,17 +6,13 @@ await init({
   module_or_path: await readFile(new URL('../public/engine/dojo_bg.wasm', import.meta.url)),
 });
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Store } from './store';
+import { testStore, users } from './fixture';
 import { EnginePool, type Job } from './engine-pool';
 import { createApp } from './app';
 const origin = 'http://127.0.0.1:5173';
 test('API isolates owners, rejects foreign origins, preserves binary exports and reset generations', async () => {
-  const directory = mkdtempSync(join(tmpdir(), 'dojo-api-test-'));
-  const store = new Store(join(directory, 'test.sqlite'));
+  const store = await testStore();
   const pool = new EnginePool(
     fileURLToPath(new URL('../server-dist/engine-worker.mjs', import.meta.url)),
   );
@@ -58,11 +54,7 @@ test('API isolates owners, rejects foreign origins, preserves binary exports and
             }
           : null,
     });
-    const insert = store.db.prepare(
-      'INSERT INTO user(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,?,?,?)',
-    );
-    insert.run('one', 'One', 'one@example.test', 1, Date.now(), Date.now());
-    insert.run('two', 'Two', 'two@example.test', 1, Date.now(), Date.now());
+    await users(store);
     const call = (
       path: string,
       who = 'one',
@@ -79,6 +71,13 @@ test('API isolates owners, rejects foreign origins, preserves binary exports and
         body: body ? JSON.stringify(body) : undefined,
       });
     assert.equal((await app.request('/api/profile/keyboard')).status, 401);
+    const creating = delayEvaluation();
+    const pending = call('/api/profile/keyboard');
+    await creating.started;
+    assert.equal((await call('/api/account/reset', 'one', { confirmation: 'DELETE' })).status, 200);
+    creating.release();
+    assert.equal((await pending).status, 410);
+    assert.equal(await store.profile('one', 'keyboard'), undefined);
     const first = await (await call('/api/profile/keyboard')).json();
     assert.equal(first.revision, 0);
     assert.ok(first.epoch);
@@ -191,7 +190,8 @@ test('API isolates owners, rejects foreign origins, preserves binary exports and
     assert.equal((await racingUpload).status, 410);
     assert.equal(
       (
-        store.db.prepare('SELECT count(*) AS n FROM dojo_blocks WHERE owner=?').get('one') as {
+        (await store.db.query('SELECT count(*)::int AS n FROM dojo_blocks WHERE owner=$1', ['one']))
+          .rows[0] as {
           n: number;
         }
       ).n,
@@ -226,22 +226,18 @@ test('API isolates owners, rejects foreign origins, preserves binary exports and
     prefsDelay.release();
     assert.equal((await racingPreferences).status, 410);
     assert.deepEqual(
-      store.profile('one', 'keyboard')!.state,
+      (await store.profile('one', 'keyboard'))!.state,
       Buffer.from(replacement.state, 'base64'),
     );
-    await store.backup(join(directory, 'backup.sqlite'));
-    const backup = new Store(join(directory, 'backup.sqlite'));
-    assert.equal(backup.epoch('two'), second.epoch);
-    backup.close();
+    assert.equal(await store.epoch('two'), second.epoch);
   } finally {
     await pool.close();
-    store.close();
-    rmSync(directory, { recursive: true, force: true });
+    await store.close();
   }
 });
 
 test('language activities validate on server, isolate owners, deduplicate and obey reset epochs', async () => {
-  const store = new Store(':memory:');
+  const store = await testStore();
   const pool = new EnginePool(
     fileURLToPath(new URL('../server-dist/engine-worker.mjs', import.meta.url)),
   );
@@ -255,12 +251,7 @@ test('language activities validate on server, isolate owners, deduplicate and ob
           ? { id: headers.get('x-test-user')!, name: 'Test', email: 'test@example.test' }
           : null,
     });
-    for (const id of ['one', 'two'])
-      store.db
-        .prepare(
-          'INSERT INTO user(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,?,?,?)',
-        )
-        .run(id, id, `${id}@example.test`, 1, Date.now(), Date.now());
+    await users(store);
     const call = (owner: string, body?: unknown) =>
       app.request('/api/language', {
         method: body ? 'POST' : 'GET',
@@ -298,12 +289,11 @@ test('language activities validate on server, isolate owners, deduplicate and ob
       assert.equal((await (await call('two')).json()).records.length, 0);
       assert.equal((await call('one', { epoch: first.epoch, packet: 'bad' })).status, 400);
       assert.equal(
-        store.db.prepare('SELECT count(*) AS n FROM dojo_profiles').get() &&
-          (store.db.prepare('SELECT count(*) AS n FROM dojo_profiles').get() as { n: number }).n,
+        (await store.db.query('SELECT count(*)::int AS n FROM dojo_profiles')).rows[0].n,
         0,
       );
-      assert.equal(store.export('one').subarray(40)[0], 2);
-      store.reset('one');
+      assert.equal((await store.export('one')).subarray(40)[0], 2);
+      await store.reset('one');
       assert.equal((await call('one', { epoch: first.epoch, packet })).status, 410);
       assert.equal((await (await call('one')).json()).records.length, 0);
     } finally {
@@ -311,6 +301,6 @@ test('language activities validate on server, isolate owners, deduplicate and ob
     }
   } finally {
     await pool.close();
-    store.close();
+    await store.close();
   }
 });

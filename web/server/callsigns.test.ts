@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import init, { Engine } from '../public/engine/dojo.js';
-import { Store } from './store';
+import { testStore, users } from './fixture';
 import { EnginePool } from './engine-pool';
 import { createApp } from './app';
 import { callsignContext, callsignProgress, type CallsignEntry } from '../src/callsign-progress';
@@ -192,7 +192,7 @@ test('callsign comparisons separate every tested context and require eight corre
 });
 
 test('real callsign packets sync, deduplicate, restore and merge without changing guided state or other owners', async () => {
-  const store = new Store(':memory:'),
+  const store = await testStore(),
     pool = new EnginePool(
       fileURLToPath(new URL('../server-dist/engine-worker.mjs', import.meta.url)),
     ),
@@ -207,17 +207,12 @@ test('real callsign packets sync, deduplicate, restore and merge without changin
           ? { id: h.get('x-user')!, name: 'Test', email: 'fixture@example.test' }
           : null,
     });
-    for (const id of ['one', 'two'])
-      store.db
-        .prepare(
-          'INSERT INTO user(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,?,?,?)',
-        )
-        .run(id, id, id + '@example.test', 1, 0, 0);
+    await users(store);
     engine.bootstrap('KM', Date.now());
     const checkpoint = Buffer.from(engine.checkpoint());
-    store.initialize('one', 'keyboard', checkpoint);
-    store.initialize('two', 'keyboard', checkpoint);
-    const other = store.export('two');
+    await store.initialize('one', 'keyboard', checkpoint);
+    await store.initialize('two', 'keyboard', checkpoint);
+    const other = await store.export('two');
     const items = JSON.parse(
       engine.callsign_generate(
         JSON.stringify({ seed: 17, count: 2, family: 'short', mode: 'call', condition: 'clean' }),
@@ -261,7 +256,7 @@ test('real callsign packets sync, deduplicate, restore and merge without changin
         headers: { Origin: origin, 'x-user': who, 'Content-Type': 'application/json' },
         body: body ? JSON.stringify(body) : undefined,
       });
-    const epoch = store.epoch('one'),
+    const epoch = await store.epoch('one'),
       send = (packet: Buffer) =>
         call('/api/language', { owner: 'one', epoch, packet: packet.toString('base64') });
     assert.equal((await call('/api/language', undefined, '')).status, 401);
@@ -273,7 +268,7 @@ test('real callsign packets sync, deduplicate, restore and merge without changin
           '/api/language',
           {
             owner: 'one',
-            epoch: store.epoch('two'),
+            epoch: await store.epoch('two'),
             packet: first.toString('base64'),
           },
           'two',
@@ -281,7 +276,7 @@ test('real callsign packets sync, deduplicate, restore and merge without changin
       ).status,
       409,
     );
-    assert.deepEqual(store.export('two'), other);
+    assert.deepEqual(await store.export('two'), other);
     assert.equal((await send(first)).status, 200);
     assert.equal((await send(repair)).status, 200);
     assert.equal((await send(first)).status, 200);
@@ -319,9 +314,9 @@ test('real callsign packets sync, deduplicate, restore and merge without changin
     assert.equal(progress.counts.independent, 1);
     assert.equal(progress.counts.firstExact, 0);
     assert.equal(progress.counts.finalExact, 1);
-    assert.deepEqual(store.profile('one', 'keyboard')!.state, checkpoint);
-    assert.equal(store.history('one', 'keyboard', Number.MAX_SAFE_INTEGER).length, 0);
-    const backup = store.export('one'),
+    assert.deepEqual((await store.profile('one', 'keyboard'))!.state, checkpoint);
+    assert.equal((await store.history('one', 'keyboard', Number.MAX_SAFE_INTEGER)).length, 0);
+    const backup = await store.export('one'),
       parsed = await parseBackup(backup);
     assert.equal(parsed.frames.filter((f) => f.type === 2).length, 3);
     const binary = (path: string, bytes: Uint8Array, who = 'one') =>
@@ -340,46 +335,46 @@ test('real callsign packets sync, deduplicate, restore and merge without changin
       ).status,
       200,
     );
-    assert.deepEqual(store.export('one'), backup);
-    assert.deepEqual(store.export('two'), other);
-    assert.deepEqual(store.profile('one', 'keyboard')!.state, checkpoint);
+    assert.deepEqual(await store.export('one'), backup);
+    assert.deepEqual(await store.export('two'), other);
+    assert.deepEqual((await store.profile('one', 'keyboard'))!.state, checkpoint);
     assert.equal((await send(first)).status, 410);
     const head = Buffer.alloc(4);
     head.writeUInt32LE(first.length);
     const browserFile = Buffer.concat([Buffer.from('CWLANG01'), head, first]);
     const mergePath =
       '/api/language/import?' +
-      new URLSearchParams({ owner: 'two', epoch: store.epoch('two'), cursor: '0' });
+      new URLSearchParams({ owner: 'two', epoch: await store.epoch('two'), cursor: '0' });
     const wrongOwnerImport =
       '/api/language/import?' +
       new URLSearchParams({
         owner: 'one',
-        epoch: store.epoch('two'),
+        epoch: await store.epoch('two'),
         cursor: '0',
       });
     assert.equal((await binary(wrongOwnerImport, browserFile, 'two')).status, 409);
-    assert.deepEqual(store.export('two'), other);
-    assert.deepEqual(store.export('one'), backup);
+    assert.deepEqual(await store.export('two'), other);
+    assert.deepEqual(await store.export('one'), backup);
     assert.equal((await binary(mergePath, browserFile, 'two')).status, 200);
     assert.equal((await (await call('/api/language', undefined, 'two')).json()).records.length, 1);
-    assert.deepEqual(store.profile('two', 'keyboard')!.state, checkpoint);
+    assert.deepEqual((await store.profile('two', 'keyboard'))!.state, checkpoint);
     const broken = Buffer.from(first);
     broken[7] = '9'.charCodeAt(0);
     assert.equal(
       (
         await call('/api/language', {
-          epoch: store.epoch('one'),
+          epoch: await store.epoch('one'),
           packet: broken.toString('base64'),
         })
       ).status,
       400,
     );
-    store.reset('one');
+    await store.reset('one');
     assert.equal((await (await call('/api/language')).json()).records.length, 0);
     assert.equal((await (await call('/api/language', undefined, 'two')).json()).records.length, 1);
   } finally {
     engine.free();
     await pool.close();
-    store.close();
+    await store.close();
   }
 });

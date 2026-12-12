@@ -21,6 +21,16 @@ jobs:
       web_changed: ${{ steps.web-inputs.outputs.changed }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18.6-bookworm@sha256:f1ea2a1a4fb7b68d4836be1fdcb8a6466a89b072158bf9d97663600538c294c5
+        env:
+          POSTGRES_DB: dojo_test
+          POSTGRES_PASSWORD: dojo-ci-only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d dojo_test"
+          --health-interval 5s --health-timeout 3s --health-retries 12
     defaults:
       run:
         working-directory: web
@@ -79,6 +89,8 @@ jobs:
         run: npm run build
       # The API tests start the compiled server worker from server-dist/.
       - run: npm test
+        env:
+          TEST_DATABASE_URL: postgres://postgres:dojo-ci-only@127.0.0.1:5432/dojo_test
       - run: node --test worker.test.mjs
       - name: Validate the Cloudflare bundle
         run: ./node_modules/.bin/wrangler deploy --dry-run
