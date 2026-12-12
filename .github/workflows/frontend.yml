@@ -128,3 +128,34 @@ jobs:
           done
           echo "::error::The production homepage and /words did not serve the built frontend."
           exit 1
+
+  candidate-dojo:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'veryshyjelly/dih-dah-dojo'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the approved ARM64 context
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          echo 'a72447613f16358accfa398b093ec6d4d2e152b65d5324063078c1e10381b84b  Dockerfile' | sha256sum --check --strict
+          docker buildx create --driver docker-container --use
+          git archive "$GITHUB_SHA" -- Dockerfile Cargo.toml Cargo.lock src/lib.rs crates assets web/package.json web/package-lock.json web/server web/src/backup-format.ts web/scripts/build-wasm.sh web/scripts/build-server.mjs | \
+            docker buildx build --platform linux/arm64 --provenance=false \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --output "type=oci,dest=$RUNNER_TEMP/dojo.tar" -
+      - name: Hand off the OCI archive without registry credentials
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: oci-dojo-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/dojo.tar
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
