@@ -1,0 +1,12 @@
+**
+!Cargo.toml
+!Cargo.lock
+!src/lib.rs
+!crates/**
+!assets/**
+!web/package.json
+!web/package-lock.json
+!web/server/**
+!web/scripts/build-wasm.sh
+!web/scripts/build-server.mjs
+!web/src/backup-format.ts

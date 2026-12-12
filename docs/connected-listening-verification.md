@@ -106,13 +106,13 @@ remain unverified. The physical engineering gate stays open.
 
 ## Release verification
 
-- API release `0197a4aa5ca72678` is healthy on the existing phone service, with
+- API release `0197a4aa5ca72678` is healthy on the original service, with
   Google and GitHub ready. Archive SHA-256:
   `0197a4aa5ca72678b156239ab0187f268694e178ad11d79a82b778cff0e415fd`.
   The owner-only SQLite backup
   `backups/dojo-before-connected-listening-20261115T122541Z.sqlite` passed
   `integrity_check` before deployment.
-- A read-only check in the actual phone Node/WASM runtime generated the three
+- A read-only check in the deployed Node/WASM runtime generated the three
   golden restricted-repertoire messages and round-tripped a correct `CWMSG001`
   packet. It did not write to the production database.
 - Public `/health` and anonymous `/api/session` return 200, with both providers

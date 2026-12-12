@@ -55,7 +55,7 @@ the physical timing gate stays open.
 
 ## Operations
 
-Before backend deployment a consistent SQLite backup was taken on the phone and
+Before backend deployment a consistent SQLite backup was taken on the source host and
 passed integrity_check. API release `7289a85e8ac9ae9d` installed successfully, then
 returned healthy with both OAuth providers ready. Existing accounts and supervision
 were retained. Deploy the static frontend only after this API support is healthy.

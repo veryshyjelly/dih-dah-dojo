@@ -1,7 +1,6 @@
 # The web studio
 
-The public studio is at https://dojo.veryshyjelly.in. The API runs on the existing
-Termux phone behind https://dojoapi.veryshyjelly.in. Static assets contain no
+The public studio is at https://dojo.veryshyjelly.in. The API is at https://dojoapi.veryshyjelly.in. Static assets contain no
 server functions, credentials, or account database. Public listening tools and the
 five-sound demo work without sign-in. Guided training requires an account.
 
@@ -57,7 +56,7 @@ template, scoped to the Dojo account and the `veryshyjelly.in` zone.
 See [Cloudflare's GitHub Actions setup](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/).
 
 The API has a [separate release process](../docs/web-operations.md#releases-and-rollback)
-for the Termux host.
+for the Kubernetes origin.
 
 ### Manual frontend release
 

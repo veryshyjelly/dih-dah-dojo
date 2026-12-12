@@ -92,8 +92,8 @@ also returned `ok`.
 
 ## Deployment
 
-- API release: `a82576ca715ff19e`, healthy on the existing isolated phone service.
-  The actual phone Node/WASM runtime loaded the catalog and generated 30 items;
+- API release: `a82576ca715ff19e`, healthy on the original isolated service.
+  The deployed Node/WASM runtime loaded the catalog and generated 30 items;
   all six exercise modes are available without touching the learner database.
 - Frontend version: `df4801e5-e8f1-4110-9669-f8503e57101d`, live at
   `https://dojo.veryshyjelly.in/callsigns`.

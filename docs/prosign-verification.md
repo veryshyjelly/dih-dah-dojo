@@ -83,11 +83,11 @@ and learning effectiveness remain unverified. The physical engineering gate is o
 
 ## Release verification
 
-- API release `2cd9946ac03291a2` is healthy on the existing phone service. The
+- API release `2cd9946ac03291a2` is healthy on the original service. The
   owner-only SQLite backup `backups/dojo-before-prosigns-20261115T111050Z.sqlite`
   passed `integrity_check` before deployment. Archive SHA-256:
   `2cd9946ac03291a2b6e948285c88555315dc7f721356298263479cbd711eb1a0`.
-- The actual phone Node/WASM runtime returned eight signals, three modes and 30
+- The deployed Node/WASM runtime returned eight signals, three modes and 30
   deterministically generated items; a prosign packet round trip scored correctly.
   This read-only smoke did not write to the production database.
 - Public `/health` and anonymous `/api/session` return 200 with Google/GitHub ready.

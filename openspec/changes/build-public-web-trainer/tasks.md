@@ -8,8 +8,10 @@
 - [x] 3.1 Add OAuth, owner isolation, binary SQLite persistence and idempotent sync.
 - [x] 3.2 Add outbox, export/reset/delete and conflict handling.
 ## 4. Operations
-- [x] 4.1 Package isolated Termux service, supervision, backups and restore verification.
+- [x] 4.1 Package original isolated service, supervision, backups and restore verification.
 - [x] 4.2 Deploy Cloudflare frontend and tunnel API; verify OAuth production settings.
+- [ ] 4.3 Verify the ARM64 image, restored claim, private Service and exclusive writer on Kubernetes.
+- [ ] 4.4 Switch the API origin, confirm both provider round trips, existing sessions and sync.
 ## 5. Verification
 - [x] 5.1 Run native/WASM/API/browser checks and workload measurements.
 - [x] 5.2 Document production evidence and remaining limitations.

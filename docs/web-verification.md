@@ -77,16 +77,13 @@ physical callback duration, acoustic silence latency, sound-at-ear timing, brows
 clock residual distribution, and physical key-switch latency remain unmeasured.
 `requestAnimationFrame` is a software presentation opportunity, not proof of pixels
 appearing at that instant. This short development-host load is not a prolonged
-phone concurrency/capacity test or evidence of learning effectiveness.
+server concurrency/capacity test or evidence of learning effectiveness.
 
-## Deployment evidence
+## Original deployment evidence (not cluster verification)
 
 - Cloudflare served the frontend and API health over their intended HTTPS domains
   in a real browser. The deployed page loaded without browser errors.
-- The static frontend uses no server functions or paid bindings. The phone API
-  listens only on loopback and the added Tunnel route preserves the SSH route.
-- The ARM64 Debian dependencies and native SQLite were installed privately. The
-  original services and shared Node/PRoot runtime were not upgraded.
+- The static frontend uses no server functions or paid bindings. The API used a private tunnel origin.
 - The owner supplied GitHub credentials privately and confirmed successful live
   sign-in. The exact callback was registered without wildcard matching.
 - The owner configured Google credentials privately. The API reports both providers
@@ -94,10 +91,8 @@ phone concurrency/capacity test or evidence of learning effectiveness.
   and only `email profile openid` scopes, without browser errors. The owner confirmed
   the complete Google sign-in round trip and the Google audience status of
   **In production**. Production OAuth setup is complete.
-- The initial PRoot restart timeout was reproduced and fixed with a scoped runit
-  control handler. Two subsequent service restarts succeeded without re-entering
-  secrets. A full Android reboot remains untested.
-- A consistent phone SQLite backup was copied off-device and passed
+- Two service restarts succeeded without re-entering secrets.
+- A consistent SQLite backup was copied off-device and passed
   `PRAGMA integrity_check` with all eight schema tables present. Populated backup
   ownership/record restoration was additionally checked in the isolated API and
   combined-load suites. Ongoing off-device backup scheduling is owner-managed.

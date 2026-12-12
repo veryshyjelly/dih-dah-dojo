@@ -1,10 +1,12 @@
 import { serve } from '@hono/node-server';
 import { mkdirSync, readdirSync, unlinkSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
+import { binding } from './binding';
 import { Store } from './store';
 import { EnginePool } from './engine-pool';
 import { createApp } from './app';
 const path = process.env.DB_PATH || './data/dojo.sqlite';
+const hostname = binding(process.env, path);
 const store = new Store(path);
 const pool = new EnginePool();
 const { app } = await createApp(store, pool, {
@@ -19,10 +21,10 @@ const { app } = await createApp(store, pool, {
 const server = serve(
   {
     fetch: app.fetch,
-    hostname: '127.0.0.1',
+    hostname,
     port: Number(process.env.PORT || 8787),
   },
-  () => console.log('Dojo API listening on loopback.'),
+  () => console.log(`Dojo API listening on ${hostname}.`),
 );
 let closing = false;
 async function close() {
