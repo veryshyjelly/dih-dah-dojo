@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import init, { Engine } from '../public/engine/dojo.js';
-import { Store } from './store';
+import { testStore, users } from './fixture';
 import { EnginePool, type Job } from './engine-pool';
 import { createApp } from './app';
 import { parseBackup } from '../src/backup-format';
@@ -12,7 +12,7 @@ await init({
   module_or_path: await readFile(new URL('../public/engine/dojo_bg.wasm', import.meta.url)),
 });
 test('account backups round-trip both profiles and accepted records atomically with owner/epoch guards', async () => {
-  const store = new Store(':memory:'),
+  const store = await testStore(),
     pool = new EnginePool(
       fileURLToPath(new URL('../server-dist/engine-worker.mjs', import.meta.url)),
     ),
@@ -41,10 +41,7 @@ test('account backups round-trip both profiles and accepted records atomically w
         ? { id: h.get('x-user')!, name: 'Test', email: 'fixture@example.test' }
         : null,
   });
-  const insert = store.db.prepare(
-    'INSERT INTO user(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,?,?,?)',
-  );
-  for (const id of ['one', 'two']) insert.run(id, id, id + '@example.test', 1, 0, 0);
+  await users(store);
   const engine = new Engine(),
     touch = new Engine();
   engine.bootstrap('KM', Date.now());
@@ -70,30 +67,20 @@ test('account backups round-trip both profiles and accepted records atomically w
       touchState = touch.checkpoint(),
       packet = engine.packet(),
       record = engine.record();
-    store.initialize('one', 'keyboard', state);
-    store.initialize('one', 'touch', touchState);
-    store.initialize('two', 'keyboard', touchState);
-    store.db
-      .prepare(
-        'INSERT INTO dojo_blocks(id,owner,input,source,applied,record,packet,created,kind,attempt,final_accuracy,targets,decision,pace,completed) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-      )
-      .run(
-        'backup-block-1',
-        'one',
-        'keyboard',
-        'guided',
-        1,
-        Buffer.from(record),
-        Buffer.from(packet),
-        10,
-        summary.kind,
-        summary.attempt,
-        summary.finalAccuracy,
-        summary.targets,
-        summary.decision,
-        summary.pace,
-        1,
-      );
+    await store.initialize('one', 'keyboard', state);
+    await store.initialize('one', 'touch', touchState);
+    await store.initialize('two', 'keyboard', touchState);
+    await store.account('one', (a) =>
+      a.addBlock({
+        id: 'backup-block-1',
+        input: 'keyboard',
+        packet,
+        record,
+        created: 10,
+        applied: true,
+        summary: { ...summary, source: 'guided', completed: true },
+      }),
+    );
     const language = engine.language_encode(
       JSON.stringify({
         version: 1,
@@ -115,10 +102,8 @@ test('account backups round-trip both profiles and accepted records atomically w
         created: 1,
       }),
     );
-    store.db
-      .prepare('INSERT INTO dojo_language VALUES(?,?,?,?)')
-      .run('one', 'lang-import', Buffer.from(language), 1);
-    const bytes = store.export('one');
+    await store.account('one', (a) => a.addActivity('lang-import', language, 1));
+    const bytes = await store.export('one');
     assert.equal(bytes.subarray(0, 8).toString(), 'CWDOJOW2');
     assert.equal((await parseBackup(bytes)).frames.length, 4);
     const call = (path: string, body: Uint8Array, user = 'one', otherOrigin = origin) =>
@@ -136,27 +121,27 @@ test('account backups round-trip both profiles and accepted records atomically w
       (await call('/api/account/import/preview', bytes, 'one', 'https://foreign.test')).status,
       403,
     );
-    const before = store.export('one'),
+    const before = await store.export('one'),
       previewResponse = await call('/api/account/import/preview', bytes);
     assert.equal(previewResponse.status, 200);
     const preview = await previewResponse.json();
     assert.equal(preview.blocks, 1);
-    assert.deepEqual(store.export('one'), before);
+    assert.deepEqual(await store.export('one'), before);
     const query = new URLSearchParams({ ...preview, confirmation: 'RESTORE' });
-    const epoch = store.epoch('one');
+    const epoch = await store.epoch('one');
     assert.equal((await call('/api/account/import?' + query, bytes)).status, 200);
-    assert.notEqual(store.epoch('one'), epoch);
-    assert.deepEqual(store.export('one'), bytes);
-    assert.deepEqual(store.profile('one', 'keyboard')!.state, Buffer.from(state));
-    assert.deepEqual(store.profile('one', 'touch')!.state, Buffer.from(touchState));
-    assert.deepEqual(store.profile('two', 'keyboard')!.state, Buffer.from(touchState));
-    assert.equal(store.history('one', 'keyboard', Number.MAX_SAFE_INTEGER).length, 1);
+    assert.notEqual(await store.epoch('one'), epoch);
+    assert.deepEqual(await store.export('one'), bytes);
+    assert.deepEqual((await store.profile('one', 'keyboard'))!.state, Buffer.from(state));
+    assert.deepEqual((await store.profile('one', 'touch'))!.state, Buffer.from(touchState));
+    assert.deepEqual((await store.profile('two', 'keyboard'))!.state, Buffer.from(touchState));
+    assert.equal((await store.history('one', 'keyboard', Number.MAX_SAFE_INTEGER)).length, 1);
     assert.equal((await call('/api/account/import?' + query, bytes)).status, 409);
-    const rollbackBefore = store.export('one'),
-      rollbackEpoch = store.epoch('one');
+    const rollbackBefore = await store.export('one'),
+      rollbackEpoch = await store.epoch('one');
     const rollbackPreview = await (await call('/api/account/import/preview', bytes)).json();
-    store.db.exec(
-      "CREATE TRIGGER reject_restore BEFORE INSERT ON dojo_language BEGIN SELECT RAISE(ABORT,'test restore failure'); END",
+    await store.db.query(
+      "CREATE FUNCTION reject_fn() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test restore failure'; END $$; CREATE TRIGGER reject_restore BEFORE INSERT ON dojo_language FOR EACH ROW EXECUTE FUNCTION reject_fn()",
     );
     assert.equal(
       (
@@ -168,9 +153,9 @@ test('account backups round-trip both profiles and accepted records atomically w
       ).status,
       400,
     );
-    assert.deepEqual(store.export('one'), rollbackBefore);
-    assert.equal(store.epoch('one'), rollbackEpoch);
-    store.db.exec('DROP TRIGGER reject_restore');
+    assert.deepEqual(await store.export('one'), rollbackBefore);
+    assert.equal(await store.epoch('one'), rollbackEpoch);
+    await store.db.query('DROP TRIGGER reject_restore ON dojo_language');
     const fresh = await (await call('/api/account/import/preview', bytes)).json();
     const enteredPromise = new Promise<void>((r) => {
       entered = r;
@@ -181,10 +166,10 @@ test('account backups round-trip both profiles and accepted records atomically w
       bytes,
     );
     await enteredPromise;
-    store.reset('one');
+    await store.reset('one');
     release();
     assert.equal((await inFlight).status, 409);
-    assert.equal(store.profile('one', 'keyboard'), undefined);
+    assert.equal(await store.profile('one', 'keyboard'), undefined);
     const damaged = Buffer.from(bytes);
     damaged[damaged.length - 1] ^= 1;
     assert.equal((await call('/api/account/import/preview', damaged)).status, 400);
@@ -217,17 +202,18 @@ test('account backups round-trip both profiles and accepted records atomically w
       ).status,
       200,
     );
-    assert.deepEqual(store.profile('one', 'keyboard')!.state, Buffer.from(state));
-    assert.equal(store.history('one', 'keyboard', Number.MAX_SAFE_INTEGER).length, 0);
+    assert.deepEqual((await store.profile('one', 'keyboard'))!.state, Buffer.from(state));
+    assert.equal((await store.history('one', 'keyboard', Number.MAX_SAFE_INTEGER)).length, 0);
     assert.match(
       (
-        store.db.prepare('SELECT decision FROM dojo_blocks WHERE owner=?').get('one') as {
+        (await store.db.query('SELECT decision FROM dojo_blocks WHERE owner=$1', ['one']))
+          .rows[0] as {
           decision: string;
         }
       ).decision,
       /legacy/,
     );
-    const intact = store.export('one'),
+    const intact = await store.export('one'),
       parsed = await parseBackup(bytes);
     parsed.frames.find((f) => f.type === 0)!.bytes[0] = 255;
     const badFrames: Buffer[] = [];
@@ -245,17 +231,17 @@ test('account backups round-trip both profiles and accepted records atomically w
         badBody,
       ]);
     assert.equal((await call('/api/account/import/preview', badState)).status, 400);
-    assert.deepEqual(store.export('one'), intact);
+    assert.deepEqual(await store.export('one'), intact);
   } finally {
     engine.free();
     touch.free();
     await pool.close();
-    store.close();
+    await store.close();
   }
 });
 
 test('browser backups merge in one authenticated atomic batch, with duplicates and conflicts checked', async () => {
-  const store = new Store(':memory:'),
+  const store = await testStore(),
     pool = new EnginePool(
       fileURLToPath(new URL('../server-dist/engine-worker.mjs', import.meta.url)),
     ),
@@ -267,12 +253,7 @@ test('browser backups merge in one authenticated atomic batch, with duplicates a
     resolveSession: async (h) =>
       h.get('x-user') ? { id: h.get('x-user')!, name: 'Test', email: 'test@example.test' } : null,
   });
-  for (const id of ['one', 'two'])
-    store.db
-      .prepare(
-        'INSERT INTO user(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,?,?,?)',
-      )
-      .run(id, id, id + '@example.test', 1, 0, 0);
+  await users(store);
   const packet = (id: string, answer = 'AN') =>
     Buffer.from(
       engine.language_encode(
@@ -306,18 +287,13 @@ test('browser backups merge in one authenticated atomic batch, with duplicates a
         return [h, p];
       }),
     ]);
-  const cursor = () =>
-    Number(
-      (
-        store.db
-          .prepare('SELECT COALESCE(MAX(rowid),0) AS n FROM dojo_language WHERE owner=?')
-          .get('one') as { n: number }
-      ).n,
-    );
-  const post = (bytes: Buffer, who = 'one', n = cursor()) =>
+  const post = async (bytes: Buffer, who = 'one', n?: number) =>
     app.request(
       '/api/language/import?' +
-        new URLSearchParams({ epoch: store.epoch('one'), cursor: String(n) }),
+        new URLSearchParams({
+          epoch: await store.epoch('one'),
+          cursor: String(n ?? (await store.account('one', (a) => a.lastActivity()))),
+        }),
       {
         method: 'POST',
         headers: { Origin: origin, 'x-user': who, 'Content-Type': 'application/octet-stream' },
@@ -333,7 +309,7 @@ test('browser backups merge in one authenticated atomic batch, with duplicates a
     assert.deepEqual(await (await post(bytes)).json(), { imported: 0, duplicates: 3 });
     assert.equal((await post(file([packet('merge-c'), packet('merge-a', 'NO')]))).status, 400);
     assert.equal(
-      store.db.prepare('SELECT 1 FROM dojo_language WHERE id=?').get('merge-c'),
+      (await store.db.query('SELECT 1 FROM dojo_language WHERE id=$1', ['merge-c'])).rows[0],
       undefined,
     );
     assert.equal((await post(bytes, 'one', 0)).status, 409);
@@ -342,7 +318,11 @@ test('browser backups merge in one authenticated atomic batch, with duplicates a
     assert.equal((await large.json()).imported, 300);
     assert.equal(
       (
-        store.db.prepare('SELECT COUNT(*) AS n FROM dojo_language WHERE owner=?').get('two') as {
+        (
+          await store.db.query('SELECT COUNT(*)::int AS n FROM dojo_language WHERE owner=$1', [
+            'two',
+          ])
+        ).rows[0] as {
           n: number;
         }
       ).n,
@@ -351,6 +331,6 @@ test('browser backups merge in one authenticated atomic batch, with duplicates a
   } finally {
     engine.free();
     await pool.close();
-    store.close();
+    await store.close();
   }
 });

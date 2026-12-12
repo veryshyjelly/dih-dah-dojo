@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import init, { Engine } from '../public/engine/dojo.js';
-import { Store } from './store';
+import { testStore, users } from './fixture';
 import { EnginePool } from './engine-pool';
 import { createApp } from './app';
 import { parseBackup } from '../src/backup-format';
@@ -117,7 +117,7 @@ test('connected material is deterministic on WASM and separates copy, detail rec
 });
 
 test('mixed connected and immutable legacy story records survive account sync, restore, merge and reset', async () => {
-  const store = new Store(':memory:'),
+  const store = await testStore(),
     pool = new EnginePool(
       fileURLToPath(new URL('../server-dist/engine-worker.mjs', import.meta.url)),
     ),
@@ -132,17 +132,12 @@ test('mixed connected and immutable legacy story records survive account sync, r
           ? { id: h.get('x-user')!, name: 'Test', email: 'fixture@example.test' }
           : null,
     });
-    for (const id of ['one', 'two'])
-      store.db
-        .prepare(
-          'INSERT INTO user(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,?,?,?)',
-        )
-        .run(id, id, `${id}@example.test`, 1, 0, 0);
+    await users(store);
     engine.bootstrap('KM', 100);
     const checkpoint = Buffer.from(engine.checkpoint());
-    for (const id of ['one', 'two']) store.initialize(id, 'keyboard', checkpoint);
-    const other = store.export('two'),
-      epoch = store.epoch('one');
+    for (const id of ['one', 'two']) await store.initialize(id, 'keyboard', checkpoint);
+    const other = await store.export('two'),
+      epoch = await store.epoch('one');
     const call = (path: string, body?: unknown, owner = 'one') =>
       app.request(path, {
         method: body ? 'POST' : 'GET',
@@ -199,9 +194,9 @@ test('mixed connected and immutable legacy story records survive account sync, r
     assert.equal(entries[1].outcome.first_exact, false);
     assert.equal(entries[2].outcome.first_exact, false);
     assert.equal(entries[2].outcome.final_exact, true);
-    assert.deepEqual(store.profile('one', 'keyboard')!.state, checkpoint);
-    assert.equal(store.history('one', 'keyboard', Number.MAX_SAFE_INTEGER).length, 0);
-    const backup = store.export('one'),
+    assert.deepEqual((await store.profile('one', 'keyboard'))!.state, checkpoint);
+    assert.equal((await store.history('one', 'keyboard', Number.MAX_SAFE_INTEGER)).length, 0);
+    const backup = await store.export('one'),
       parsed = await parseBackup(backup);
     assert.equal(parsed.frames.filter((f) => f.type === 2).length, 3);
     const binary = (path: string, bytes: Uint8Array, owner = 'one') =>
@@ -220,28 +215,32 @@ test('mixed connected and immutable legacy story records survive account sync, r
       ).status,
       200,
     );
-    assert.deepEqual(store.export('one'), backup);
-    assert.deepEqual(store.export('two'), other);
+    assert.deepEqual(await store.export('one'), backup);
+    assert.deepEqual(await store.export('two'), other);
     assert.equal((await send(first)).status, 410);
     const head = Buffer.alloc(4);
     head.writeUInt32LE(first.length);
     const file = Buffer.concat([Buffer.from('CWLANG01'), head, first]);
-    const query = new URLSearchParams({ owner: 'two', epoch: store.epoch('two'), cursor: '0' });
+    const query = new URLSearchParams({
+      owner: 'two',
+      epoch: await store.epoch('two'),
+      cursor: '0',
+    });
     assert.equal((await binary('/api/language/import?' + query, file, 'two')).status, 200);
-    assert.deepEqual(store.profile('two', 'keyboard')!.state, checkpoint);
+    assert.deepEqual((await store.profile('two', 'keyboard'))!.state, checkpoint);
     const bad = Buffer.from(first);
     bad[7] = 57;
     assert.equal(
       (
         await call('/api/language', {
           owner: 'one',
-          epoch: store.epoch('one'),
+          epoch: await store.epoch('one'),
           packet: bad.toString('base64'),
         })
       ).status,
       400,
     );
-    store.reset('one');
+    await store.reset('one');
     assert.equal((await (await call('/api/language')).json()).records.length, 0);
     assert.equal((await (await call('/api/language', undefined, 'two')).json()).records.length, 1);
     assert.deepEqual(
@@ -251,6 +250,6 @@ test('mixed connected and immutable legacy story records survive account sync, r
   } finally {
     engine.free();
     await pool.close();
-    store.close();
+    await store.close();
   }
 });

@@ -1,15 +1,12 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
 import { binding } from './binding';
+import { testStore } from './fixture';
+import { createApp } from './app';
 
-test('cluster binding requires a restored database and both OAuth providers', (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'dojo-bind-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const file = join(dir, 'dojo.sqlite');
+test('cluster binding requires a verified database and both OAuth providers', async (t) => {
+  const store = await testStore();
+  t.after(() => store.close());
   const env = {
     DOJO_BIND: '0.0.0.0',
     APP_ORIGIN: 'https://app.example.org',
@@ -20,25 +17,25 @@ test('cluster binding requires a restored database and both OAuth providers', (t
     GITHUB_CLIENT_ID: 'github',
     GITHUB_CLIENT_SECRET: 'fixture',
   };
-  assert.equal(binding({}, file), '127.0.0.1');
-  assert.throws(() => binding({ DOJO_BIND: '::' }, file), /DOJO_BIND/);
-  assert.throws(
-    () => binding({ ...env, API_ORIGIN: 'http://api.example.org' }, file),
+  assert.equal(await binding({}, store), '127.0.0.1');
+  await assert.rejects(binding({ DOJO_BIND: '::' }, store), /DOJO_BIND/);
+  await assert.rejects(
+    binding({ ...env, API_ORIGIN: 'http://api.example.org' }, store),
     /API_ORIGIN/,
   );
-  assert.throws(() => binding({ ...env, GOOGLE_CLIENT_SECRET: '' }, file), /GOOGLE_CLIENT_SECRET/);
-  assert.throws(() => binding({ ...env, GITHUB_CLIENT_ID: '' }, file), /GITHUB_CLIENT_ID/);
-  assert.throws(() => binding({ ...env, AUTH_SECRET: '' }, file), /AUTH_SECRET/);
-  assert.throws(() => binding(env, file));
-  assert.equal(existsSync(file), false);
-  const db = new Database(file);
-  try {
-    assert.throws(() => binding(env, file), /no such table/);
-    for (const table of ['user', 'session', 'account', 'dojo_profiles', 'dojo_blocks']) {
-      db.exec(`CREATE TABLE "${table}" (id TEXT)`);
-    }
-    assert.equal(binding(env, file), '0.0.0.0');
-  } finally {
-    db.close();
-  }
+  for (const key of ['GOOGLE_CLIENT_SECRET', 'GITHUB_CLIENT_ID', 'AUTH_SECRET'])
+    await assert.rejects(binding({ ...env, [key]: '' }, store), new RegExp(key));
+  await assert.rejects(binding(env, store), /dojo_cutover/);
+  await createApp(
+    store,
+    {
+      run: async () => {
+        throw Error('unused');
+      },
+    },
+    { apiOrigin: 'http://localhost:8787', appOrigin: 'http://localhost:5173' },
+  );
+  await assert.rejects(binding(env, store), /not verified/);
+  await store.db.query('INSERT INTO dojo_cutover(id) VALUES(1)');
+  assert.equal(await binding(env, store), '0.0.0.0');
 });

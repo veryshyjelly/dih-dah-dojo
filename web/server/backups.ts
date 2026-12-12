@@ -1,18 +1,21 @@
 import { createHash } from 'node:crypto';
 import { parseBackup, richBlock, digest } from '../src/backup-format';
 import type { EnginePool, Evaluation } from './engine-pool';
-import type { Store } from './store';
-export function baseline(store: Store, owner: string) {
-  const hash = createHash('sha256').update(store.epoch(owner));
-  const profiles = store.db
-    .prepare('SELECT input,revision,state FROM dojo_profiles WHERE owner=? ORDER BY input')
-    .all(owner) as { input: string; revision: number; state: Buffer }[];
-  for (const p of profiles) hash.update(p.input).update(String(p.revision)).update(p.state);
+import type { Account } from './store';
+export async function baseline(account: Account) {
+  const hash = createHash('sha256').update(account.epoch);
+  const profiles = await account.db.query(
+    'SELECT input,revision,state FROM dojo_profiles WHERE owner=$1 ORDER BY input',
+    [account.owner],
+  );
+  for (const p of profiles.rows) hash.update(p.input).update(String(p.revision)).update(p.state);
   for (const table of ['dojo_blocks', 'dojo_language']) {
-    const key = table === 'dojo_blocks' ? 'seq' : 'rowid';
-    const value = store.db
-      .prepare(`SELECT COUNT(*) AS n,COALESCE(MAX(${key}),0) AS last FROM ${table} WHERE owner=?`)
-      .get(owner);
+    const {
+      rows: [value],
+    } = await account.db.query(
+      `SELECT COUNT(*)::float8 AS n,COALESCE(MAX(seq),0)::float8 AS last FROM ${table} WHERE owner=$1`,
+      [account.owner],
+    );
     hash.update(JSON.stringify(value));
   }
   return hash.digest('hex');
@@ -91,38 +94,10 @@ export async function validateAccount(bytes: Uint8Array, pool: Pick<EnginePool, 
   return { profiles, language, blocks, legacy: parsed.legacy, digest: parsed.digest };
 }
 export type ValidatedAccount = Awaited<ReturnType<typeof validateAccount>>;
-export function commitAccount(store: Store, owner: string, data: ValidatedAccount) {
-  store.db.transaction(() => {
-    store.reset(owner);
-    for (const [input, state] of data.profiles) store.initialize(owner, input, state);
-    const language = store.db.prepare(
-      'INSERT INTO dojo_language(owner,id,packet,created) VALUES(?,?,?,?)',
-    );
-    let order = Date.now();
-    for (const [id, packet] of data.language) language.run(owner, id, Buffer.from(packet), order++);
-    const insert = store.db.prepare(
-      'INSERT INTO dojo_blocks(id,owner,input,source,applied,record,packet,created,kind,attempt,final_accuracy,targets,decision,pace,interrupted,completed) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-    );
-    for (const b of data.blocks) {
-      const s = b.summary;
-      insert.run(
-        b.id,
-        owner,
-        b.input,
-        String(s.source),
-        b.applied ? 1 : 0,
-        Buffer.from(b.record),
-        Buffer.from(b.packet),
-        b.created,
-        String(s.kind),
-        s.attempt as number | null,
-        s.finalAccuracy as number | null,
-        Number(s.targets),
-        String(s.decision),
-        String(s.pace),
-        s.interrupted as string | null,
-        s.completed ? 1 : 0,
-      );
-    }
-  })();
+export async function commitAccount(account: Account, data: ValidatedAccount) {
+  await account.reset();
+  for (const [input, state] of data.profiles) await account.initialize(input, state);
+  let order = Date.now();
+  for (const [id, packet] of data.language) await account.addActivity(id, packet, order++);
+  for (const block of data.blocks) await account.addBlock(block);
 }

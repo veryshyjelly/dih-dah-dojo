@@ -22,6 +22,10 @@ npm run dev
 Run the API separately with the variables in `.env.example` exported into its
 environment, then `npm run dev:api`. The API reads environment variables; it does
 not automatically load Vite's `.env.local`. Keep all secrets out of `VITE_*` values.
+Use PostgreSQL 18.6 and a dedicated Dojo login/database for `DATABASE_URL`.
+Tests and the workload require `TEST_DATABASE_URL` pointing to a separate local
+`dojo_test` database with a test-only `CREATEDB` user. Test databases are unique
+and removed on completion. Never give the production login `CREATEDB`.
 OAuth provider credentials are optional locally; unavailable providers are disabled.
 
 ```sh
@@ -35,7 +39,7 @@ node --import tsx scripts/measure-workload.ts
 Browser checks expect the studio on `127.0.0.1:5173` and local API on port 8787.
 Account browser fixtures are confined to tests and run real Rust checkpoint and
 packet evaluation. Production has no test-session or authentication bypass.
-The workload uses disposable SQLite data, synthetic users and records, real muted
+The workload uses a disposable PostgreSQL database, synthetic users and records, real muted
 browser audio, 10 typing events/second, and concurrent scoring/storage. Set
 `DOJO_MEASURE_SECONDS` (10–1800), `DOJO_MEASURE_ORIGIN`, and `DOJO_MEASURE_REPORT`
 to customize it. Its software measurements do not certify physical timing.
@@ -44,8 +48,7 @@ to customize it. Its software measurements do not certify physical timing.
 
 The [Frontend workflow](../.github/workflows/frontend.yml) builds WebAssembly,
 runs the web tests and validates the static bundle on pull requests targeting
-`main`. Pushes to `main` verify without promoting. After the gateway and OAuth handover
-gates in the operations guide pass, use **Actions → Frontend → Run workflow**
+`main`. Protected main merges publish changed frontend inputs. For manual retry use **Actions → Frontend → Run workflow**
 on `main` to publish the tested frontend and proxy. The smoke check covers the
 homepage, `/words` and the provider JSON from `/api/session`.
 

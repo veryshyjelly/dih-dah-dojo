@@ -19,14 +19,14 @@ COPY web/src/backup-format.ts src/backup-format.ts
 COPY web/scripts/build-server.mjs scripts/build-server.mjs
 COPY --from=engine /source/web/public/engine/ public/engine/
 RUN node scripts/build-server.mjs && npm prune --omit=dev --no-audit --no-fund && \
-    node -e "new (require('better-sqlite3'))(':memory:').close()"
+    node -e "require('pg');require('node:sqlite')"
 
 FROM node AS runtime
 WORKDIR /app
 COPY --from=build /app/node_modules/ node_modules/
 COPY --from=build /app/server-dist/ server-dist/
 COPY web/package.json ./
-ENV NODE_ENV=production DOJO_BIND=0.0.0.0 DB_PATH=/data/dojo.sqlite PORT=8787
+ENV NODE_ENV=production DOJO_BIND=0.0.0.0 PORT=8787
 USER 1000:1000
 EXPOSE 8787
 CMD ["node", "server-dist/index.mjs"]

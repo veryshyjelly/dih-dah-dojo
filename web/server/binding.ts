@@ -1,7 +1,7 @@
-import Database from 'better-sqlite3';
+import type { Store } from './store';
 
-// A cluster boot is a restore or upgrade, never an implicit first install.
-export function binding(env: NodeJS.ProcessEnv, path: string) {
+// A cluster boot is a verified restore or upgrade, never an implicit first install.
+export async function binding(env: NodeJS.ProcessEnv, store: Store) {
   const host = env.DOJO_BIND ?? '127.0.0.1';
   if (host === '127.0.0.1') return host;
   if (host !== '0.0.0.0') throw new Error('Unsupported DOJO_BIND');
@@ -16,16 +16,20 @@ export function binding(env: NodeJS.ProcessEnv, path: string) {
     'GOOGLE_CLIENT_SECRET',
     'GITHUB_CLIENT_ID',
     'GITHUB_CLIENT_SECRET',
-  ]) {
+  ])
     if (!env[key]?.trim()) throw new Error(`Missing ${key}`);
-  }
-  const db = new Database(path, { readonly: true, fileMustExist: true });
-  try {
-    for (const table of ['user', 'session', 'account', 'dojo_profiles', 'dojo_blocks']) {
-      db.prepare(`SELECT 1 FROM "${table}" LIMIT 0`).all();
-    }
-  } finally {
-    db.close();
-  }
+  const verified = await store.db.query('SELECT 1 FROM dojo_cutover WHERE id=1');
+  if (verified.rowCount !== 1) throw new Error('Dojo database is not verified');
+  for (const table of [
+    'user',
+    'session',
+    'account',
+    'verification',
+    'dojo_profiles',
+    'dojo_blocks',
+    'dojo_epochs',
+    'dojo_language',
+  ])
+    await store.db.query(`SELECT 1 FROM "${table}" LIMIT 0`);
   return host;
 }

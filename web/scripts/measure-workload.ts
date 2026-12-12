@@ -1,12 +1,10 @@
 /** Synthetic software load only: this does not measure physical keys or sound at the ear. */
 import { chromium } from '@playwright/test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
-import { Store } from '../server/store';
+import { testStore, users } from '../server/fixture';
 import { EnginePool } from '../server/engine-pool';
 import { createApp } from '../server/app';
 import init, { Engine, AudioKernel } from '../public/engine/dojo.js';
@@ -18,8 +16,7 @@ if (!Number.isInteger(duration) || duration < 10 || duration > 1800)
   throw new Error('Use 10–1800 seconds');
 const base = process.env.DOJO_MEASURE_ORIGIN || 'http://127.0.0.1:5173';
 const tokenAudio = process.env.DOJO_MEASURE_TOKENS === '1';
-const directory = mkdtempSync(join(tmpdir(), 'dojo-web-load-'));
-const store = new Store(join(directory, 'workload.sqlite'));
+const store = await testStore();
 const pool = new EnginePool(
   fileURLToPath(new URL('../server-dist/engine-worker.mjs', import.meta.url)),
 );
@@ -45,11 +42,7 @@ try {
       email: 'load@example.test',
     }),
   });
-  const insert = store.db.prepare(
-    'INSERT INTO user(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,?,?,?)',
-  );
-  for (const owner of ['browser', 'background'])
-    insert.run(owner, 'Synthetic load', owner + '@example.test', 1, Date.now(), Date.now());
+  await users(store, ['browser', 'background']);
   const call = (owner: string, path: string, body?: unknown) =>
     app.request(path, {
       method: body ? 'POST' : 'GET',
@@ -115,7 +108,7 @@ try {
         render.push(performance.now() - start);
         frame += 128;
       }
-      const profile = store.profile('background', 'keyboard')!;
+      const profile = (await store.profile('background', 'keyboard'))!;
       client.load(profile.state);
       const id = 'load-' + writes + '-' + Date.now();
       client.prepare(
@@ -138,7 +131,7 @@ try {
       const response = await call('background', '/api/blocks', {
         id,
         profile: 'keyboard',
-        epoch: store.epoch('background'),
+        epoch: await store.epoch('background'),
         baseRevision: profile.revision,
         packet: Buffer.from(client.packet()).toString('base64'),
       });
@@ -176,22 +169,14 @@ try {
   );
   const p99 = (values: number[]) =>
     [...values].sort((a, b) => a - b)[Math.max(0, Math.ceil(values.length * 0.99) - 1)] ?? null;
-  const restored = new Store(join(directory, 'restore.sqlite'));
-  restored.close();
-  await store.backup(join(directory, 'restore.sqlite'));
-  const verify = new Store(join(directory, 'restore.sqlite'));
-  const integrity = verify.db.pragma('integrity_check', { simple: true });
-  const saved = (verify.db.prepare('SELECT count(*) AS n FROM dojo_blocks').get() as { n: number })
-    .n;
-  verify.close();
+  const saved = (await store.db.query('SELECT count(*)::int AS n FROM dojo_blocks')).rows[0].n;
   const report = {
     durationSeconds: duration,
     instrumentedAudio: tokenAudio ? 'joined-prosigns' : 'ordinary-text',
     inputs,
     renderSamples: render.length,
     backgroundCommits: writes,
-    restoredBlocks: saved,
-    integrity,
+    committedBlocks: saved,
     inputReceiptP99Ms: p99(metrics.receipt),
     inputToNextFrameP99Ms: p99(metrics.display),
     wasmRenderP99Ms: p99(render),
@@ -207,7 +192,6 @@ try {
     errors.length ||
     inputs < duration * 8 ||
     saved !== writes + 1 ||
-    integrity !== 'ok' ||
     p99(metrics.receipt)! > 5 ||
     p99(metrics.display)! > 50 ||
     p99(render)! > (128 / 48) * 0.25 ||
@@ -218,8 +202,7 @@ try {
   if (timer) clearInterval(timer);
   await browser.close();
   await pool.close();
-  store.close();
+  await store.close();
   audio.free();
   client.free();
-  rmSync(directory, { recursive: true, force: true });
 }
