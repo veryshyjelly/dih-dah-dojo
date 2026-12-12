@@ -3,7 +3,8 @@
 Never put client secrets in source, frontend variables, chat, screenshots, or shell
 command arguments. Provision the existing provider credentials and `AUTH_SECRET`
 through the private runtime Secret described in [operations](web-operations.md).
-Keep the client IDs, cookie secret and callback URLs unchanged on migration.
+Keep the client IDs and cookie secret unchanged. The existing callback URLs
+below are the rollback values until the same-origin switch.
 The cluster requires both providers; local development may omit them.
 
 ## GitHub
@@ -60,3 +61,13 @@ explains exact redirect matching and consent configuration.
 
 Deployment status: the owner confirmed successful Google sign-in and an
 **In production** audience. Both Google and GitHub are enabled on the live site.
+
+## Same-origin handover (not active until promotion)
+
+Add `https://dojo.veryshyjelly.in/api/auth/callback/google` to the existing Google
+web client **alongside** its old redirect. Keep the authorized JavaScript origin.
+Do not replace the GitHub OAuth app callback early. Drain logins at handover,
+then set it to `https://dojo.veryshyjelly.in/api/auth/callback/github` together
+with the runtime and Worker switch. Restore the previous GitHub URL on rollback.
+Check both providers with the same learner. Old host-only cookies will not follow
+the domain change. Never copy cookies, widen their domain or discard pending work.

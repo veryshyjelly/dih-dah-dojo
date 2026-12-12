@@ -1,6 +1,6 @@
 # The web studio
 
-The public studio is at https://dojo.veryshyjelly.in. The API is at https://dojoapi.veryshyjelly.in. Static assets contain no
+The public studio is at https://dojo.veryshyjelly.in. The new Worker serves the API under `/api` on that same host after cutover. Static assets contain no
 server functions, credentials, or account database. Public listening tools and the
 five-sound demo work without sign-in. Guided training requires an account.
 
@@ -44,10 +44,10 @@ to customize it. Its software measurements do not certify physical timing.
 
 The [Frontend workflow](../.github/workflows/frontend.yml) builds WebAssembly,
 runs the web tests and validates the static bundle on pull requests targeting
-`main`. Pushes to `main` run the same checks, then deploy the tested `web/dist/`
-bundle to the existing `dih-dah-dojo` Worker and check the production homepage
-and `/words`. Use **Actions → Frontend → Run workflow** on `main` to retry a
-release from the current branch head.
+`main`. Pushes to `main` verify without promoting. After the gateway and OAuth handover
+gates in the operations guide pass, use **Actions → Frontend → Run workflow**
+on `main` to publish the tested frontend and proxy. The smoke check covers the
+homepage, `/words` and the provider JSON from `/api/session`.
 
 GitHub's `production` environment is restricted to `main`. It uses the
 `CLOUDFLARE_ACCOUNT_ID` environment variable and the `CLOUDFLARE_API_TOKEN`
@@ -62,14 +62,13 @@ for the Kubernetes origin.
 
 ```sh
 ./scripts/build-wasm.sh
-VITE_API_ORIGIN=https://dojoapi.veryshyjelly.in npm run build
+npm run build
 npx wrangler deploy --dry-run
-npx wrangler deploy
 ```
 
-`wrangler.jsonc` declares only static assets, SPA fallback and the frontend custom
-domain. No paid bindings or server functions are provisioned. `public/_headers`
-restricts browser connections to the API and permits local WASM compilation.
+`wrangler.jsonc` sends `/api` and `/api/*` through `worker.mjs`. Other routes
+keep static assets and SPA fallback. Test with `node --test worker.test.mjs`.
+Never store a gateway credential in a Vite variable.
 
 See [operations](../docs/web-operations.md), [OAuth setup](../docs/web-oauth.md),
 and [verification](../docs/web-verification.md).

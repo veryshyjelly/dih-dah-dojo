@@ -58,11 +58,10 @@ jobs:
         run: WASM_BINDGEN_BIN="$RUNNER_TEMP/dojo-wasm-tools/bin/wasm-bindgen" ./scripts/build-wasm.sh
       - run: npm ci
       - name: Build the production frontend and server worker
-        env:
-          VITE_API_ORIGIN: https://dojoapi.veryshyjelly.in
         run: npm run build
       # The API tests start the compiled server worker from server-dist/.
       - run: npm test
+      - run: node --test worker.test.mjs
       - name: Validate the Cloudflare bundle
         run: ./node_modules/.bin/wrangler deploy --dry-run
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -77,7 +76,7 @@ jobs:
   deploy:
     name: Deploy to Cloudflare
     needs: build
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment:
@@ -107,7 +106,7 @@ jobs:
             echo "::error::main advanced while this run was building. Deploy from the latest run."
             exit 1
           fi
-      - name: Deploy the tested static assets
+      - name: Deploy the tested Worker and static assets
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -122,6 +121,7 @@ jobs:
             if home=$(curl --fail --silent --show-error --max-time 5 https://dojo.veryshyjelly.in/) &&
               words=$(curl --fail --silent --show-error --max-time 5 https://dojo.veryshyjelly.in/words) &&
               [[ "$home" == *"$entry"* && "$words" == *"$entry"* ]]; then
+              curl -fsS --max-time 10 https://dojo.veryshyjelly.in/api/session | jq -e '.providers.google and .providers.github and .user == null' >/dev/null
               exit 0
             fi
             sleep 5

@@ -1,8 +1,7 @@
 import type { BlockUpload, InputProfile, User } from './types';
-export const API = (import.meta.env.VITE_API_ORIGIN || 'https://dojoapi.veryshyjelly.in').replace(
-  /\/$/,
-  '',
-);
+export const API = import.meta.env.DEV
+  ? (import.meta.env.VITE_API_ORIGIN || 'http://127.0.0.1:8787').replace(/\/$/, '')
+  : '';
 export class ApiError extends Error {
   constructor(
     message: string,
