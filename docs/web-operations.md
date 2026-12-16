@@ -39,6 +39,25 @@ Permit the API to reach only the intended database service on TCP 5432 in
 addition to existing provider and DNS egress. Deny access to other applications’
 databases. Do not grant the application cluster administration or role creation.
 
+## Releases and rollback
+
+Before a production upgrade, back up the database and rehearse on a copy. Run
+`node server-dist/schema.mjs` once from the target image using the dedicated
+migration role and `DATABASE_URL`. This prepares Better Auth and Dojo tables;
+it does **not** perform the SQLite import or certify a database. Production
+startup verifies the schema without running DDL. Keep automatic schema creation
+for local HTTP development only. Deploy API and browser together; older tabs
+must refresh before reset, deletion, restore or paginated reads. Roll back to a
+compatible API/browser pair; never point it at a stale data copy.
+
+Use `/live` for process liveness, `/ready` for PostgreSQL and WASM readiness,
+and `/health` for the existing DB/provider check. Monitor structured request
+latencies, statuses, database waiters, evaluation queue depth, slow lock and
+worker events. A busy evaluator or lock timeout returns 503 with Retry-After;
+retain pending data. Database lock, statement and idle transaction limits are
+3, 15 and 30 seconds respectively. Worker evaluation is limited to 15 seconds;
+allow at least 30 seconds for process shutdown.
+
 ## SQLite handover (operator only)
 
 1. Pause automatic backend promotion. Review the workflow and Dockerfile hashes,

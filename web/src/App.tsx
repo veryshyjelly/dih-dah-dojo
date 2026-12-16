@@ -370,29 +370,55 @@ export default function App() {
     audio.frequency = result.frequency;
     return result;
   }
-  async function loadProfile() {
-    if (!userRef.current) return;
+  const historyCache = useRef<{ key: string; records: string[] } | null>(null);
+  async function loadProfile(retry = true): Promise<void> {
+    const owner = userRef.current?.id,
+      input = profileRef.current;
+    if (!owner) return;
     setLoading(true);
     try {
-      const p = await api.getProfile(profileRef.current);
-      revision.current = p.revision;
-      epoch.current = p.epoch;
-      let records = [...p.records];
-      let cursor = (p as typeof p & { cursor: number | null }).cursor;
+      const p = await api.getProfile(input, owner);
+      const key = JSON.stringify([owner, input, p.epoch, p.revision]);
+      const cached = historyCache.current?.key === key ? historyCache.current.records : null;
+      // Assessments and milestones need the entire guided history, not just the graph range.
+      const records = cached ?? [...p.records];
+      let cursor = cached ? null : p.cursor;
+      let legacyPages = false;
       while (cursor) {
-        const more = await api.request<{
-          records: string[];
-          cursor: number | null;
-        }>(`/api/records/${profileRef.current}?before=${cursor}`);
+        const query = new URLSearchParams({ owner, epoch: p.epoch, before: String(cursor) });
+        const more = await api.request<{ epoch: string; records: string[]; cursor: number | null }>(
+          `/api/records/${input}?${query}`,
+        );
+        if (more.epoch === undefined) legacyPages = true;
+        else if (more.epoch !== p.epoch)
+          throw new api.ApiError('Progress changed. Reload your profile.', 410);
         records.push(...more.records);
         cursor = more.cursor;
       }
+      // Older servers lack page epochs. Verify the original snapshot again before using those pages.
+      if (legacyPages) {
+        const latest = await api.getProfile(input, owner);
+        if (latest.epoch !== p.epoch || latest.revision !== p.revision)
+          throw new api.ApiError('Progress changed. Reload your profile.', 410);
+      }
+      if (userRef.current?.id !== owner || input !== profileRef.current) return;
+      historyCache.current = { key, records };
+      revision.current = p.revision;
+      epoch.current = p.epoch;
       await engine.call('load', api.fromBase64(p.state));
-      for (const record of records.reverse())
+      for (const record of records.toReversed())
         await engine.call('history_add', api.fromBase64(record));
       await refresh();
       setProgress(await engine.json<Progress>('progress', Date.now(), range));
     } catch (error) {
+      if (
+        retry &&
+        error instanceof api.ApiError &&
+        error.status === 410 &&
+        userRef.current?.id === owner &&
+        input === profileRef.current
+      )
+        return await loadProfile(false);
       notify(error);
     } finally {
       setLoading(false);
@@ -625,6 +651,7 @@ export default function App() {
     }, 100);
   }
   async function signout() {
+    historyCache.current = null;
     await training.leave();
     await api.signOut();
     userRef.current = null;
@@ -1144,6 +1171,8 @@ export default function App() {
             {route === 'settings' && (
               <>
                 <Settings
+                  key={user?.id}
+                  epoch={epoch.current}
                   user={user}
                   snapshot={snapshot}
                   preview={preview}
@@ -2901,6 +2930,7 @@ function ProgressPage({
   );
 }
 function Settings({
+  epoch,
   user,
   snapshot,
   preview,
@@ -2915,6 +2945,7 @@ function Settings({
   onSync,
   backupControls,
 }: {
+  epoch: string;
   user: User | null;
   snapshot: Snapshot;
   preview: string;
@@ -2932,6 +2963,7 @@ function Settings({
   const [volume, setVolume] = useState(snapshot.volume);
   const [frequency, setFrequency] = useState(snapshot.frequency);
   const [action, setAction] = useState<'reset' | 'delete' | null>(null);
+  const [resetEpoch, setResetEpoch] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [saving, setSaving] = useState(false);
   useEffect(() => {
@@ -2939,12 +2971,13 @@ function Settings({
     setFrequency(snapshot.frequency);
   }, [snapshot.volume, snapshot.frequency]);
   async function confirm() {
-    if (!action || confirmation !== 'DELETE') return;
+    if (!user || !action || confirmation !== 'DELETE') return;
     setSaving(true);
     try {
+      await api.requireGuardedAccount(user.id);
       await api.request(`/api/account/${action}`, {
         method: 'POST',
-        body: JSON.stringify({ confirmation }),
+        body: JSON.stringify({ confirmation, owner: user.id, epoch: resetEpoch }),
       });
       if (user) await clearLanguage(user.id).catch(() => {});
       setAction(null);
@@ -3080,6 +3113,7 @@ function Settings({
             secondary
             onClick={() => {
               setConfirmation('');
+              setResetEpoch(epoch);
               setAction('reset');
             }}
           >

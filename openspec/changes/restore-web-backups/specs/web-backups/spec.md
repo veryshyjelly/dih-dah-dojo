@@ -26,3 +26,14 @@ Browser word/story imports SHALL preview destination, duplicates and additions, 
 #### Scenario: Conflicting activity
 - **WHEN** an imported ID has different existing bytes
 - **THEN** no part of the merge is written
+
+### Requirement: Restorable export boundaries
+Exporters SHALL use the importer's byte and frame limits and preserve the relative acceptance order of synchronized activities.
+
+#### Scenario: An export exceeds the supported format
+- **WHEN** an account or browser activity export exceeds 32 MiB or 10,000 frames
+- **THEN** no partial or unsupported download is produced and the user sees a limit error without data changes
+
+#### Scenario: Equal creation times
+- **WHEN** activities accepted in a different order than their IDs have the same creation time
+- **THEN** an account export and restore preserves acceptance order

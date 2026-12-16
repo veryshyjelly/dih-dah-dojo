@@ -367,3 +367,64 @@ test('signed-in browser backup import uses an atomic account batch', async ({ pa
     fixture.close();
   }
 });
+
+test('a reset between activity pages discards the old page and restarts the download', async ({
+  page,
+}) => {
+  await page.goto('/settings');
+  const result = await page.evaluate(async () => {
+    const sp = '/src/language-store.ts';
+    const { LanguageStore } = await import(sp);
+    const original = window.fetch;
+    const requests: string[] = [];
+    window.fetch = async (input) => {
+      const url = new URL(String(input), location.href);
+      if (url.pathname !== '/api/language') return original(input);
+      requests.push(url.searchParams.get('after') + ':' + url.searchParams.get('epoch'));
+      if (requests.length === 2) return Response.json({ error: 'reset' }, { status: 410 });
+      const first = requests.length === 1;
+      return Response.json({
+        epoch: first ? 'old' : 'new',
+        records: [first ? 'AQ==' : 'Ag=='],
+        sequences: [first ? 1 : 2],
+        cursor: first ? 1 : 2,
+        more: first,
+      });
+    };
+    try {
+      const store = new LanguageStore('race', {
+        json: async (_: string, packet: Uint8Array) => ({ activity: { id: String(packet[0]) } }),
+      });
+      await store.open();
+      return {
+        requests,
+        epoch: store.epoch,
+        ids: store.entries.map((e: { activity: { id: string } }) => e.activity.id),
+      };
+    } finally {
+      window.fetch = original;
+    }
+  });
+  expect(result).toEqual({ requests: ['0:null', '1:old', '0:null'], epoch: 'new', ids: ['2'] });
+});
+
+test('the new browser does not reset accounts through a pre-upgrade API', async ({ page }) => {
+  const { accountFixture } = await import('./account-fixture');
+  const fixture = await accountFixture(page);
+  try {
+    await page.goto('/settings');
+    await page.getByRole('button', { name: 'Reset progress', exact: true }).click();
+    await page.route('**/api/session', (route) =>
+      route.fulfill({ json: { user: { id: 'browser-fixture' }, providers: {} } }),
+    );
+    await page.locator('#confirm-delete').fill('DELETE');
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Reset progress', exact: true })
+      .click();
+    await expect(page.getByText(/Account changes are paused/)).toBeVisible();
+    expect(fixture.resetRequests()).toBe(0);
+  } finally {
+    fixture.close();
+  }
+});

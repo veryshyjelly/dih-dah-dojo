@@ -151,7 +151,7 @@ test('account backups round-trip both profiles and accepted records atomically w
           bytes,
         )
       ).status,
-      400,
+      500,
     );
     assert.deepEqual(await store.export('one'), rollbackBefore);
     assert.equal(await store.epoch('one'), rollbackEpoch);

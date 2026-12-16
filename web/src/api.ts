@@ -40,15 +40,27 @@ export const fromBase64 = (value: string) => Uint8Array.from(atob(value), (c) =>
 export const getSession = () =>
   request<{
     user: User | null;
+    guardedAccounts?: boolean;
     providers: { google: boolean; github: boolean };
   }>('/api/session');
-export const getProfile = (profile: InputProfile) =>
+// Worker and API releases are independent. Old APIs ignore owner/epoch confirmations.
+export async function requireGuardedAccount(owner: string) {
+  const session = await getSession();
+  if (session.user?.id !== owner)
+    throw new Error('The signed-in account changed. Reopen this page.');
+  if (!session.guardedAccounts)
+    throw new Error(
+      'Account changes are paused until the service update finishes. Try again later.',
+    );
+}
+export const getProfile = (profile: InputProfile, owner: string) =>
   request<{
     epoch: string;
     state: string;
     revision: number;
     records: string[];
-  }>(`/api/profile/${profile}`);
+    cursor: number | null;
+  }>(`/api/profile/${profile}?owner=${encodeURIComponent(owner)}`);
 export const updateProfile = (
   profile: InputProfile,
   action: string,

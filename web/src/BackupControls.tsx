@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Download, Upload, Database, X } from 'lucide-react';
 import type { EngineClient } from './engine-client';
-import { API } from './api';
+import { API, requireGuardedAccount } from './api';
 import { LanguageStore } from './language-store';
 import { MAX_BACKUP, parseBackup } from './backup-format';
 type AccountPreview = {
@@ -57,7 +57,10 @@ export function BackupControls({
         parsed = await parseBackup(bytes);
       if (parsed.kind === 'account') {
         if (owner === 'guest') throw new Error('Sign in before restoring a full account backup.');
-        const account = await call('/api/account/import/preview', bytes);
+        const account = await call(
+          '/api/account/import/preview?owner=' + encodeURIComponent(owner),
+          bytes,
+        );
         setSelection({ name: file.name, bytes, account });
       } else {
         const store = new LanguageStore(owner, engine),
@@ -77,8 +80,10 @@ export function BackupControls({
     try {
       if (selection.account) {
         if (confirmation !== 'RESTORE') return;
+        await requireGuardedAccount(owner);
         const query = new URLSearchParams({
           ...selection.account,
+          owner,
           confirmation: 'RESTORE',
         } as unknown as Record<string, string>);
         await call('/api/account/import?' + query, selection.bytes);
@@ -100,8 +105,12 @@ export function BackupControls({
     setBusy(true);
     setMessage('');
     try {
-      const response = await fetch(API + '/api/account/export', { credentials: 'include' });
-      if (!response.ok) throw new Error('Could not export your account.');
+      await requireGuardedAccount(owner);
+      const response = await fetch(API + '/api/account/export?owner=' + encodeURIComponent(owner), {
+        credentials: 'include',
+      });
+      if (!response.ok)
+        throw new Error((await response.json()).error || 'Could not export your account.');
       save(await response.blob(), 'dih-dah-dojo.cwweb');
     } catch (e) {
       setMessage(String(e));

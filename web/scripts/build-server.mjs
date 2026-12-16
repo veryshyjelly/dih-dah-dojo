@@ -2,7 +2,12 @@ import { build } from 'esbuild';
 import { cp, mkdir } from 'node:fs/promises';
 await mkdir('server-dist', { recursive: true });
 await build({
-  entryPoints: ['server/index.ts', 'server/engine-worker.ts', 'server/migrate.ts'],
+  entryPoints: [
+    'server/index.ts',
+    'server/engine-worker.ts',
+    'server/migrate.ts',
+    'server/schema.ts',
+  ],
   outdir: 'server-dist',
   platform: 'node',
   format: 'esm',

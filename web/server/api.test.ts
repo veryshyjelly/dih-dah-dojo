@@ -71,10 +71,29 @@ test('API isolates owners, rejects foreign origins, preserves binary exports and
         body: body ? JSON.stringify(body) : undefined,
       });
     assert.equal((await app.request('/api/profile/keyboard')).status, 401);
+    const confirmed = { confirmation: 'DELETE', owner: 'one', epoch: await store.epoch('one') };
+    for (const path of ['/api/account/reset', '/api/account/delete']) {
+      assert.equal((await call(path, 'two', confirmed)).status, 409);
+      assert.equal((await call(path, 'one', { confirmation: 'DELETE' })).status, 409);
+    }
+    assert.equal(
+      (await call('/api/account/reset', 'one', { ...confirmed, epoch: 'old' })).status,
+      409,
+    );
+    assert.equal(await store.epoch('one'), confirmed.epoch);
     const creating = delayEvaluation();
     const pending = call('/api/profile/keyboard');
     await creating.started;
-    assert.equal((await call('/api/account/reset', 'one', { confirmation: 'DELETE' })).status, 200);
+    assert.equal(
+      (
+        await call('/api/account/reset', 'one', {
+          confirmation: 'DELETE',
+          owner: 'one',
+          epoch: await store.epoch('one'),
+        })
+      ).status,
+      200,
+    );
     creating.release();
     assert.equal((await pending).status, 410);
     assert.equal(await store.profile('one', 'keyboard'), undefined);
@@ -171,6 +190,17 @@ test('API isolates owners, rejects foreign origins, preserves binary exports and
     ).json();
     assert.equal(stale.conflict, true);
     assert.equal(stale.revision, uploaded.revision);
+    const retried = await (
+      await call('/api/blocks', 'one', { ...block, id: 'second-device-block' })
+    ).json();
+    assert.equal(retried.duplicate, true);
+    assert.equal(retried.conflict, true);
+    for (const changed of [{ profile: 'touch' }, { packet: 'AQID' }])
+      assert.equal((await call('/api/blocks', 'one', { ...block, ...changed })).status, 409);
+    for (const baseRevision of [undefined, null, '1', -1, 0.5])
+      assert.equal((await call('/api/blocks', 'one', { ...block, baseRevision })).status, 400);
+    assert.equal((await call(`/api/records/keyboard?before=5&epoch=${first.epoch}`)).status, 200);
+
     assert.equal((await (await call('/api/profile/keyboard', 'two')).json()).records.length, 0);
     assert.equal((await (await call('/api/profile/touch')).json()).revision, 0);
     assert.equal((await (await call('/api/profile/keyboard')).json()).records.length, 1);
@@ -185,7 +215,16 @@ test('API isolates owners, rejects foreign origins, preserves binary exports and
     const delayed = delayEvaluation();
     const racingUpload = call('/api/blocks', 'one', { ...block, id: 'reset-during-evaluation' });
     await delayed.started;
-    assert.equal((await call('/api/account/reset', 'one', { confirmation: 'DELETE' })).status, 200);
+    assert.equal(
+      (
+        await call('/api/account/reset', 'one', {
+          confirmation: 'DELETE',
+          owner: 'one',
+          epoch: await store.epoch('one'),
+        })
+      ).status,
+      200,
+    );
     delayed.release();
     assert.equal((await racingUpload).status, 410);
     assert.equal(
@@ -199,6 +238,10 @@ test('API isolates owners, rejects foreign origins, preserves binary exports and
     );
     const fresh = await (await call('/api/profile/keyboard')).json();
     assert.notEqual(fresh.epoch, first.epoch);
+    for (const path of ['/api/records/keyboard?before=5', '/api/language?after=5']) {
+      assert.equal((await call(path)).status, 410);
+      assert.equal((await call(path + '&epoch=' + first.epoch)).status, 410);
+    }
     assert.equal(
       (
         await call('/api/blocks', 'one', {
@@ -221,7 +264,11 @@ test('API isolates owners, rejects foreign origins, preserves binary exports and
       baseRevision: 0,
     });
     await prefsDelay.started;
-    await call('/api/account/reset', 'one', { confirmation: 'DELETE' });
+    await call('/api/account/reset', 'one', {
+      confirmation: 'DELETE',
+      owner: 'one',
+      epoch: await store.epoch('one'),
+    });
     const replacement = await (await call('/api/profile/keyboard')).json();
     prefsDelay.release();
     assert.equal((await racingPreferences).status, 410);

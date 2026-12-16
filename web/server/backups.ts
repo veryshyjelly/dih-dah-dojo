@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { parseBackup, richBlock, digest } from '../src/backup-format';
+import { BackupError, parseBackup, richBlock, digest } from '../src/backup-format';
 import type { EnginePool, Evaluation } from './engine-pool';
 import type { Account } from './store';
 export async function baseline(account: Account) {
@@ -23,7 +23,7 @@ export async function baseline(account: Account) {
 export async function validateAccount(bytes: Uint8Array, pool: Pick<EnginePool, 'run'>) {
   const parsed = await parseBackup(bytes);
   if (parsed.kind !== 'account')
-    throw new Error('Choose an account .cwweb backup for full restoration.');
+    throw new BackupError('Choose an account .cwweb backup for full restoration.');
   const profiles = new Map<string, Uint8Array>(),
     language = new Map<string, Uint8Array>(),
     blocks: {
@@ -38,7 +38,7 @@ export async function validateAccount(bytes: Uint8Array, pool: Pick<EnginePool, 
   const ids = new Set<string>();
   for (const frame of parsed.frames) {
     if (frame.type === 0) {
-      if (profiles.has(frame.input)) throw new Error('Duplicate input profile in backup.');
+      if (profiles.has(frame.input)) throw new BackupError('Duplicate input profile in backup.');
       const v = await pool.run({ state: frame.bytes, action: 'restore-state' });
       profiles.set(frame.input, v.state);
     } else if (frame.type === 2) {
@@ -49,7 +49,7 @@ export async function validateAccount(bytes: Uint8Array, pool: Pick<EnginePool, 
       });
       const id = String((v.summary!.activity as { id: string }).id);
       if (language.has(id) && Buffer.compare(language.get(id)!, frame.bytes) !== 0)
-        throw new Error('Conflicting language IDs in backup.');
+        throw new BackupError('Conflicting language IDs in backup.');
       language.set(id, frame.bytes);
     } else {
       const rich = frame.type === 3 ? richBlock(frame.bytes) : null,
@@ -71,17 +71,17 @@ export async function validateAccount(bytes: Uint8Array, pool: Pick<EnginePool, 
         });
         for (const key of ['attempt', 'finalAccuracy', 'targets', 'kind', 'content', 'utc'])
           if (v.summary![key] !== decoded.summary![key])
-            throw new Error('Saved block and packet disagree.');
+            throw new BackupError('Saved block and packet disagree.');
       }
       const id = rich?.id || 'legacy-' + (await digest(packet));
-      if (ids.has(id)) throw new Error('Duplicate block ID in backup.');
+      if (ids.has(id)) throw new BackupError('Duplicate block ID in backup.');
       ids.add(id);
       const summary: Record<string, unknown> = { ...v.summary, source: decoded.summary!.source };
 
       blocks.push({
         id,
         input: frame.input,
-        created: rich?.created || Number(decoded.summary!.utc) || 0,
+        created: rich?.created ?? Number(decoded.summary!.utc ?? 0),
         applied: rich?.applied || false,
         packet,
         record: v.record!,
@@ -90,7 +90,8 @@ export async function validateAccount(bytes: Uint8Array, pool: Pick<EnginePool, 
     }
   }
   for (const b of blocks)
-    if (!profiles.has(b.input)) throw new Error('Accepted history has no saved input profile.');
+    if (!profiles.has(b.input))
+      throw new BackupError('Accepted history has no saved input profile.');
   return { profiles, language, blocks, legacy: parsed.legacy, digest: parsed.digest };
 }
 export type ValidatedAccount = Awaited<ReturnType<typeof validateAccount>>;

@@ -27,6 +27,8 @@ let closing = false;
 async function close() {
   if (closing) return;
   closing = true;
+  const deadline = setTimeout(() => process.exit(1), 30000);
+  deadline.unref();
   await new Promise<void>((resolve) => server.close(() => resolve()));
   await pool.close();
   await store.close();
