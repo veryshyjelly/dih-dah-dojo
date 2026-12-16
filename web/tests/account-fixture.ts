@@ -55,6 +55,8 @@ export async function accountFixture(page: Page) {
     }
     if (path === '/api/account/history') return route.fulfill({ json: { records: [] } });
     if (path === '/api/account/reset') {
+      if (body.owner !== 'browser-fixture' || body.epoch !== 'browser-epoch')
+        return route.fulfill({ status: 409, json: { error: 'Wrong reset target' } });
       resetRequests++;
       return route.fulfill({ json: { ok: true } });
     }

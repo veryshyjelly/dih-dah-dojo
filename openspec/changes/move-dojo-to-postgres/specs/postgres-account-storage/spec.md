@@ -21,3 +21,21 @@ Dojo SHALL serialize final writes per owner and keep epoch, revision, restore an
 #### Scenario: Reset during validation
 - **WHEN** progress is reset during evaluation or a restore preview is stale
 - **THEN** stale work cannot repopulate the reset history or overwrite newer progress
+
+### Requirement: Account-bound operations and consistent retries
+The API SHALL bind reset and deletion to the confirmed account, reset to the confirmed generation, and permanent deletion to recent authentication. Continuation pages SHALL require the original generation. Block retries SHALL preserve the original application outcome.
+
+#### Scenario: Account or generation changes
+- **WHEN** a confirmation targets another account or a reset or page request carries a stale generation
+- **THEN** the API rejects the request and the client discards incomplete page sets before restarting reads
+
+#### Scenario: Block acknowledgement is lost
+- **WHEN** a block is resubmitted under an existing ID
+- **THEN** matching bytes and profile return the original applied or extra-practice status without changing progress and different bytes or profile are rejected
+
+### Requirement: Bounded operational failures
+Production startup SHALL check schema compatibility without applying migrations. Database waits and engine jobs SHALL have deadlines. The service SHALL distinguish temporary evaluation failures from invalid data.
+
+#### Scenario: An evaluator times out
+- **WHEN** a worker exits after its replacement has begun work
+- **THEN** only jobs of the retiring worker fail and the API signals temporary unavailability rather than invalid training evidence

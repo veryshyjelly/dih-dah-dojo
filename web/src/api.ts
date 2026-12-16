@@ -42,13 +42,14 @@ export const getSession = () =>
     user: User | null;
     providers: { google: boolean; github: boolean };
   }>('/api/session');
-export const getProfile = (profile: InputProfile) =>
+export const getProfile = (profile: InputProfile, owner: string) =>
   request<{
     epoch: string;
     state: string;
     revision: number;
     records: string[];
-  }>(`/api/profile/${profile}`);
+    cursor: number | null;
+  }>(`/api/profile/${profile}?owner=${encodeURIComponent(owner)}`);
 export const updateProfile = (
   profile: InputProfile,
   action: string,

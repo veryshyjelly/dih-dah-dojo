@@ -1,4 +1,4 @@
-import { parseBackup } from './backup-format';
+import { parseBackup, MAX_BACKUP, MAX_FRAMES, frameLimit } from './backup-format';
 import { request, fromBase64, toBase64, ApiError } from './api';
 import type { EngineClient } from './engine-client';
 export type Activity = {
@@ -98,6 +98,8 @@ export async function clearLanguage(owner: string) {
 export class LanguageStore {
   epoch = '';
   private cursor = 0;
+  // Upload acknowledgements can skip another device's unseen writes.
+  private downloaded = 0;
   status = 'Saved on this browser';
   remoteReadComplete = false;
   remoteReadError = '';
@@ -107,6 +109,7 @@ export class LanguageStore {
     private engine: EngineClient,
   ) {}
   async open() {
+    this.downloaded = 0;
     try {
       const local = await rows(this.owner);
       this.epoch = local[0]?.epoch || '';
@@ -175,6 +178,14 @@ export class LanguageStore {
   }
   async export() {
     const list = await rows(this.owner);
+    if (
+      list.length > MAX_FRAMES ||
+      list.reduce((n, row) => n + 4 + row.packet.length, 8) > MAX_BACKUP ||
+      list.some((row) => !row.packet.length || row.packet.length > frameLimit(2))
+    )
+      throw new Error(
+        'Browser activity exceeds the restorable backup limits. No file was created.',
+      );
     const frames: Uint8Array[] = [new TextEncoder().encode('CWLANG01')];
     await this.decode(list);
     const order = new Map(this.entries.map((e, i) => [`${this.owner}:${e.activity.id}`, i]));
@@ -275,30 +286,33 @@ export class LanguageStore {
     window.dispatchEvent(new Event('dojo-language-change'));
     return preview.packets.size;
   }
-  private async synchronize() {
+  private async synchronize(retry = true): Promise<void> {
     this.remoteReadError = '';
     this.remoteReadComplete = this.owner === 'guest';
     if (this.owner === 'guest') return;
     let expected = generation(this.owner);
     const current = () => expected === generation(this.owner);
     try {
-      let after = 0,
+      let after = this.downloaded,
         more = true;
       const remote: Row[] = [];
       while (more) {
+        const query = new URLSearchParams({ after: String(after), owner: this.owner });
+        if (after) query.set('epoch', this.epoch);
         const page = await request<{
           epoch: string;
           records: string[];
           sequences: number[];
           cursor: number;
           more: boolean;
-        }>(`/api/language?after=${after}&owner=${encodeURIComponent(this.owner)}`);
+        }>(`/api/language?${query}`);
         if (!current()) {
           this.entries = [];
           this.status = 'Activity changed · reopen this page';
           return;
         }
         if (this.epoch && page.epoch !== this.epoch) {
+          if (after) throw new ApiError('Activity changed', 410);
           await clearLanguage(this.owner);
           expected = generation(this.owner);
           this.entries = [];
@@ -319,19 +333,36 @@ export class LanguageStore {
         after = page.cursor;
         more = page.more;
       }
-      this.cursor = after;
-      const local = await rows(this.owner);
+      const local = new Map((await rows(this.owner)).map((row) => [row.id, row]));
       for (const row of remote) {
         if (!current()) return;
-        const pending = local.find((r) => r.id === row.id && !r.synced);
+        const pending = local.get(row.id);
         if (
           pending &&
+          !pending.synced &&
           (pending.packet.length !== row.packet.length ||
             pending.packet.some((n, i) => n !== row.packet[i]))
         )
           throw new Error('Sync conflict');
-        await write(row, current);
       }
+      if (!current()) return;
+      if (remote.length) {
+        const d = await db();
+        try {
+          if (!current()) return;
+          await new Promise<void>((resolve, reject) => {
+            const tx = d.transaction('activity', 'readwrite');
+            const object = tx.objectStore('activity');
+            for (const row of remote) object.put(row);
+            tx.oncomplete = () => resolve();
+            tx.onabort = () => reject(tx.error);
+          });
+        } finally {
+          d.close();
+        }
+      }
+      if (!current()) return;
+      this.downloaded = this.cursor = after;
       const ordered = await rows(this.owner);
       if (!current()) return;
       await this.decode(ordered);
@@ -372,6 +403,16 @@ export class LanguageStore {
       if (uploaded) await this.decode(await rows(this.owner));
       this.status = 'Synced';
     } catch (error) {
+      if (
+        retry &&
+        current() &&
+        !this.remoteReadComplete &&
+        error instanceof ApiError &&
+        error.status === 410
+      ) {
+        this.downloaded = 0;
+        return this.synchronize(false);
+      }
       if (!this.remoteReadComplete)
         this.remoteReadError =
           'Account history could not be fully loaded. Saved browser activity is still available.';

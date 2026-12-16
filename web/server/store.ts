@@ -1,5 +1,6 @@
 import { Pool, type PoolClient } from 'pg';
-import { createHash, randomBytes } from 'node:crypto';
+import { exportSnapshot } from './export';
+import { randomBytes } from 'node:crypto';
 import type { Evaluation } from './engine-pool';
 
 export type ProfileRow = { owner: string; input: string; revision: number; state: Buffer };
@@ -42,9 +43,16 @@ export class Store {
       connectionString: url,
       max: 8,
       connectionTimeoutMillis: 5000,
-      options: '-c timezone=UTC',
+      options:
+        '-c timezone=UTC -c lock_timeout=3000 -c statement_timeout=15000 -c idle_in_transaction_session_timeout=30000',
     });
     this.db.on('error', () => console.error('Idle PostgreSQL connection failed'));
+  }
+  async verifySchema() {
+    await this.db.query(`SELECT owner,generation FROM dojo_epochs LIMIT 0;
+      SELECT owner,input,revision,state FROM dojo_profiles LIMIT 0;
+      SELECT seq,owner,id,packet,created FROM dojo_language LIMIT 0;
+      SELECT seq,owner,id,input,source,applied,record,packet,created,kind,attempt,final_accuracy,targets,decision,pace,interrupted,completed FROM dojo_blocks LIMIT 0;`);
   }
   async migrate() {
     await this.db.query(`
@@ -60,6 +68,7 @@ export class Store {
   // The epoch row is stable across resets. Never keep this lock across engine evaluation.
   async account<T>(owner: string, work: (account: Account) => Promise<T>) {
     return transaction(this.db, async (client) => {
+      const start = performance.now();
       await client.query(
         'INSERT INTO dojo_epochs(owner,generation) VALUES($1,$2) ON CONFLICT(owner) DO NOTHING',
         [owner, randomBytes(16).toString('hex')],
@@ -69,6 +78,9 @@ export class Store {
       } = await client.query('SELECT generation FROM dojo_epochs WHERE owner=$1 FOR UPDATE', [
         owner,
       ]);
+      const wait = performance.now() - start;
+      if (wait >= 250)
+        console.warn(JSON.stringify({ event: 'slow_account_lock', ms: Math.round(wait) }));
       return work(new Account(client, owner, row.generation));
     });
   }
@@ -88,7 +100,10 @@ export class Store {
     return this.account(owner, (a) => a.reset());
   }
   export(owner: string) {
-    return this.account(owner, (a) => a.export());
+    return transaction(this.db, async (client) => {
+      await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      return exportSnapshot(client, owner);
+    });
   }
   close() {
     return this.db.end();
@@ -118,8 +133,13 @@ export class Account {
   }
   async history(input: string, before: number) {
     return (
-      await this.db.query<{ seq: number; record: Buffer }>(
-        "SELECT seq::float8 AS seq,record FROM dojo_blocks WHERE owner=$1 AND input=$2 AND source='guided' AND applied=1 AND seq<$3 ORDER BY dojo_blocks.seq DESC LIMIT 100",
+      await this.db.query<{ seq: number; record: Buffer; more: boolean }>(
+        `WITH candidates AS (
+          SELECT seq, record FROM dojo_blocks WHERE owner=$1 AND input=$2 AND source='guided' AND applied=1 AND seq<$3 ORDER BY seq DESC LIMIT 101
+        ), page AS (
+          SELECT *, row_number() OVER w AS n, lead(seq) OVER w IS NOT NULL AS more,
+                 sum(octet_length(record)) OVER w AS bytes FROM candidates WINDOW w AS (ORDER BY seq DESC)
+        ) SELECT seq::float8 AS seq,record,more FROM page WHERE n<=100 AND (n=1 OR bytes<=8388608) ORDER BY page.seq DESC`,
         [this.owner, input, before],
       )
     ).rows;
@@ -160,11 +180,13 @@ export class Account {
       ).rows[0].seq,
     );
   }
-  async hasBlock(id: string) {
+  async block(id: string) {
     return (
-      (await this.db.query('SELECT 1 FROM dojo_blocks WHERE owner=$1 AND id=$2', [this.owner, id]))
-        .rowCount === 1
-    );
+      await this.db.query<{ input: string; packet: Buffer; applied: number }>(
+        'SELECT input,packet,applied FROM dojo_blocks WHERE owner=$1 AND id=$2',
+        [this.owner, id],
+      )
+    ).rows[0];
   }
   async addBlock(b: Block) {
     const s = b.summary;
@@ -199,67 +221,5 @@ export class Account {
         )
       ).rowCount === 1
     );
-  }
-  async export() {
-    const profiles = (
-      await this.db.query<{ input: string; state: Buffer }>(
-        'SELECT input,state FROM dojo_profiles WHERE owner=$1 ORDER BY input',
-        [this.owner],
-      )
-    ).rows;
-    const blocks = (
-      await this.db.query<{
-        id: string;
-        input: string;
-        packet: Buffer;
-        record: Buffer;
-        applied: number;
-        created: number;
-      }>(
-        'SELECT id,input,packet,record,applied,created::float8 AS created FROM dojo_blocks WHERE owner=$1 ORDER BY seq',
-        [this.owner],
-      )
-    ).rows;
-    const language = (
-      await this.db.query<{ packet: Buffer }>(
-        'SELECT packet FROM dojo_language WHERE owner=$1 ORDER BY created,id COLLATE "C"',
-        [this.owner],
-      )
-    ).rows;
-    const frames: Buffer[] = [];
-    for (const row of language) {
-      const head = Buffer.alloc(6);
-      head[0] = 2;
-      head.writeUInt32LE(row.packet.length, 2);
-      frames.push(head, row.packet);
-    }
-    for (const row of profiles) {
-      const head = Buffer.alloc(6);
-      head[0] = 0;
-      head[1] = row.input === 'touch' ? 1 : 0;
-      head.writeUInt32LE(row.state.length, 2);
-      frames.push(head, row.state);
-    }
-    for (const row of blocks) {
-      const id = Buffer.from(row.id),
-        meta = Buffer.alloc(15 + id.length);
-      meta[0] = row.applied ? 1 : 0;
-      meta.writeDoubleLE(row.created, 1);
-      meta.writeUInt16LE(id.length, 9);
-      id.copy(meta, 11);
-      meta.writeUInt32LE(row.packet.length, 11 + id.length);
-      const bytes = Buffer.concat([meta, row.packet, row.record]);
-      const head = Buffer.alloc(6);
-      head[0] = 3;
-      head[1] = row.input === 'touch' ? 1 : 0;
-      head.writeUInt32LE(bytes.length, 2);
-      frames.push(head, bytes);
-    }
-    const body = Buffer.concat(frames);
-    return Buffer.concat([
-      Buffer.from('CWDOJOW2'),
-      createHash('sha256').update(body).digest(),
-      body,
-    ]);
   }
 }

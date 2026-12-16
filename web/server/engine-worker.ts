@@ -48,7 +48,8 @@ parentPort!.on('message', ({ id, job }: { id: number; job: Job }) => {
       result: { state: engine.checkpoint(), summary, record },
     });
   } catch (error) {
-    parentPort!.postMessage({ id, error: String(error) });
+    if (error instanceof WebAssembly.RuntimeError) throw error;
+    parentPort!.postMessage({ id, error: true });
   } finally {
     engine.free();
   }
