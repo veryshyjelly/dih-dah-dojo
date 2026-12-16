@@ -407,3 +407,24 @@ test('a reset between activity pages discards the old page and restarts the down
   });
   expect(result).toEqual({ requests: ['0:null', '1:old', '0:null'], epoch: 'new', ids: ['2'] });
 });
+
+test('the new browser does not reset accounts through a pre-upgrade API', async ({ page }) => {
+  const { accountFixture } = await import('./account-fixture');
+  const fixture = await accountFixture(page);
+  try {
+    await page.goto('/settings');
+    await page.getByRole('button', { name: 'Reset progress', exact: true }).click();
+    await page.route('**/api/session', (route) =>
+      route.fulfill({ json: { user: { id: 'browser-fixture' }, providers: {} } }),
+    );
+    await page.locator('#confirm-delete').fill('DELETE');
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Reset progress', exact: true })
+      .click();
+    await expect(page.getByText(/Account changes are paused/)).toBeVisible();
+    expect(fixture.resetRequests()).toBe(0);
+  } finally {
+    fixture.close();
+  }
+});

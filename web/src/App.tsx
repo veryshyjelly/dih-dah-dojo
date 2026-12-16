@@ -383,15 +383,23 @@ export default function App() {
       // Assessments and milestones need the entire guided history, not just the graph range.
       const records = cached ?? [...p.records];
       let cursor = cached ? null : p.cursor;
+      let legacyPages = false;
       while (cursor) {
         const query = new URLSearchParams({ owner, epoch: p.epoch, before: String(cursor) });
         const more = await api.request<{ epoch: string; records: string[]; cursor: number | null }>(
           `/api/records/${input}?${query}`,
         );
-        if (more.epoch !== p.epoch)
+        if (more.epoch === undefined) legacyPages = true;
+        else if (more.epoch !== p.epoch)
           throw new api.ApiError('Progress changed. Reload your profile.', 410);
         records.push(...more.records);
         cursor = more.cursor;
+      }
+      // Older servers lack page epochs. Verify the original snapshot again before using those pages.
+      if (legacyPages) {
+        const latest = await api.getProfile(input, owner);
+        if (latest.epoch !== p.epoch || latest.revision !== p.revision)
+          throw new api.ApiError('Progress changed. Reload your profile.', 410);
       }
       if (userRef.current?.id !== owner || input !== profileRef.current) return;
       historyCache.current = { key, records };
@@ -2966,6 +2974,7 @@ function Settings({
     if (!user || !action || confirmation !== 'DELETE') return;
     setSaving(true);
     try {
+      await api.requireGuardedAccount(user.id);
       await api.request(`/api/account/${action}`, {
         method: 'POST',
         body: JSON.stringify({ confirmation, owner: user.id, epoch: resetEpoch }),

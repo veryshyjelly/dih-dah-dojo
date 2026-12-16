@@ -151,7 +151,7 @@ export async function createApp(store: Store, pool: Pick<EnginePool, 'run'>, con
     return c.json({ ok: true });
   });
   app.get('/api/session', async (c) =>
-    c.json({ user: await identity(c.req.raw.headers), providers }),
+    c.json({ user: await identity(c.req.raw.headers), providers, guardedAccounts: true }),
   );
   app.all('/api/auth/*', async (c) => {
     if (c.req.path === '/api/auth/delete-user')

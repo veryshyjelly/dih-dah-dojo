@@ -25,6 +25,7 @@ export async function accountFixture(page: Page) {
             name: 'Learner',
             email: 'test@example.test',
           },
+          guardedAccounts: true,
           providers: { google: true, github: true },
         },
       });

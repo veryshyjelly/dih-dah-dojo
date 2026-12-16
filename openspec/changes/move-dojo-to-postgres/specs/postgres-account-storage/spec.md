@@ -39,3 +39,7 @@ Production startup SHALL check schema compatibility without applying migrations.
 #### Scenario: An evaluator times out
 - **WHEN** a worker exits after its replacement has begun work
 - **THEN** only jobs of the retiring worker fail and the API signals temporary unavailability rather than invalid training evidence
+
+#### Scenario: Browser release precedes the account API
+- **WHEN** the session endpoint does not advertise guarded account operations
+- **THEN** the updated browser withholds reset, deletion and full account restore and export until the API update is available

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Download, Upload, Database, X } from 'lucide-react';
 import type { EngineClient } from './engine-client';
-import { API } from './api';
+import { API, requireGuardedAccount } from './api';
 import { LanguageStore } from './language-store';
 import { MAX_BACKUP, parseBackup } from './backup-format';
 type AccountPreview = {
@@ -80,6 +80,7 @@ export function BackupControls({
     try {
       if (selection.account) {
         if (confirmation !== 'RESTORE') return;
+        await requireGuardedAccount(owner);
         const query = new URLSearchParams({
           ...selection.account,
           owner,
@@ -104,6 +105,7 @@ export function BackupControls({
     setBusy(true);
     setMessage('');
     try {
+      await requireGuardedAccount(owner);
       const response = await fetch(API + '/api/account/export?owner=' + encodeURIComponent(owner), {
         credentials: 'include',
       });
