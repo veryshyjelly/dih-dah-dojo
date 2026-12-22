@@ -15,7 +15,7 @@ export function DailyPlan({
   next: Snapshot['nextMode'];
   goal: Goal;
   choose: (goal: Goal) => void;
-  launch: (mode: Snapshot['nextMode']) => void;
+  launch: (mode: Snapshot['nextMode'], returning: boolean) => void;
   drill: (sounds: string) => void;
   extend: (goal: Goal) => void;
 }) {
@@ -25,6 +25,7 @@ export function DailyPlan({
     return () => clearInterval(timer);
   }, []);
   const { weeks, active, gap } = practiceWeeks(data, now);
+  const returning = gap !== null && gap >= 7;
   const dateFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
   const pairs = contrasts(data.characters);
   const [picked, pick] = useState('');
@@ -65,15 +66,15 @@ export function DailyPlan({
         </small>
       </details>
       <p>
-        {gap !== null && gap >= 7
-          ? `Welcome back. Your last guided practice was ${gap} days ago. Try just the first block today. There’s no backlog to clear.`
+        {returning
+          ? `Welcome back. Your last guided practice was ${gap} days ago. Try just the first block today. We’ll pause after your report. There’s no backlog to clear.`
           : steps.every((s) => s.done)
             ? 'Both guided blocks complete. Stop here or try the optional exercise.'
             : 'Try one block of each. End after the summary or continue at your own pace.'}
       </p>
       <div className="mode-cards">
         {steps.map(({ mode, done, hint }, i) => (
-          <button key={mode} onClick={() => launch(mode)}>
+          <button key={mode} onClick={() => launch(mode, returning)}>
             {mode === 'recognition' ? <Headphones /> : <Keyboard />}
             <span className="eyebrow">{done ? 'Done today' : i === 0 ? 'First' : 'Next'}</span>
             <h3>{mode === 'recognition' ? 'Recognize a sound' : 'Stay with the stream'}</h3>

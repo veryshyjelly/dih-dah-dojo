@@ -27,3 +27,10 @@ The local simulator SHALL support choosing requests, hearing and checking stable
 #### Scenario: Request a repeat
 - **WHEN** a learner asks a station to repeat a detail
 - **THEN** that station sends the same detail and the next caller starts with a fresh conversation
+
+### Requirement: Continuity controls
+When browser storage permits, the daily focus SHALL persist locally for the same account generation and input profile, not across a reset. For a return after seven or more calendar days the first daily-plan block SHALL hold at its saved report until the learner acts. Ordinary adaptive practice SHALL retain its existing countdown.
+
+#### Scenario: Keyboard goal on a shared device
+- **WHEN** a learner chooses radio on keyboard, switches to a fresh touch profile and then reloads keyboard
+- **THEN** touch starts with the default focus and keyboard restores radio without storing activity or an account name in the focus preference

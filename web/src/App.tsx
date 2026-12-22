@@ -1,3 +1,4 @@
+import { loadFocus, saveFocus, forgetFocus } from './practice-focus';
 import { DailyPlan } from './DailyPlan';
 import { blockCoaching, type Goal, type FollowUp } from './curriculum';
 import { Home } from './Home';
@@ -411,6 +412,7 @@ export default function App() {
       historyCache.current = { key, records };
       revision.current = p.revision;
       epoch.current = p.epoch;
+      setGoal(loadFocus(p.epoch, input));
       await engine.call('load', api.fromBase64(p.state));
       for (const record of records.toReversed())
         await engine.call('history_add', api.fromBase64(record));
@@ -555,7 +557,12 @@ export default function App() {
     await refresh();
     if (userRef.current) await loadProfile();
   }
-  async function start(mode = 'adaptive', source = 'guided', extra: Record<string, unknown> = {}) {
+  async function start(
+    mode = 'adaptive',
+    source = 'guided',
+    extra: Record<string, unknown> = {},
+    holdFirst = false,
+  ) {
     if (route === 'home') window.dispatchEvent(new Event('dojo-navigation'));
     cancelPreview();
     try {
@@ -574,12 +581,15 @@ export default function App() {
       window.scrollTo(0, 0);
       setRoute('practice');
       history.pushState({}, '', '/practice');
-      await training.start({
-        mode,
-        source,
-        characters: source === 'demo' ? 'KM' : SYMBOLS,
-        ...extra,
-      });
+      await training.start(
+        {
+          mode,
+          source,
+          characters: source === 'demo' ? 'KM' : SYMBOLS,
+          ...extra,
+        },
+        holdFirst,
+      );
     } catch (error) {
       notify(error);
     }
@@ -919,7 +929,10 @@ export default function App() {
                             data={progress}
                             next={snapshot.nextMode}
                             goal={goal}
-                            choose={setGoal}
+                            choose={(value) => {
+                              setGoal(value);
+                              saveFocus(epoch.current, profile, value);
+                            }}
                             drill={(characters) =>
                               void start('recognition', 'tool', {
                                 characters,
@@ -927,7 +940,7 @@ export default function App() {
                                 c: snapshot.recognitionC,
                               })
                             }
-                            launch={(mode) => void start(mode)}
+                            launch={(mode, returning) => void start(mode, 'guided', {}, returning)}
                             extend={(goal) =>
                               goal === 'radio'
                                 ? void navigate('callsigns', '?path=qso')
@@ -2952,6 +2965,7 @@ function Settings({
         method: 'POST',
         body: JSON.stringify({ confirmation, owner: user.id, epoch: resetEpoch }),
       });
+      forgetFocus(resetEpoch);
       if (user) await clearLanguage(user.id).catch(() => {});
       setAction(null);
       setConfirmation('');

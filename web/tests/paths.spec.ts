@@ -18,6 +18,8 @@ test('the daily plan opens the selected listening goal', async ({ page }) => {
     await page.goto('/practice');
     const plan = page.getByRole('region', { name: "Today's plan" });
     await plan.getByLabel('Focus').selectOption('meaning');
+    await page.reload();
+    await expect(plan.getByLabel('Focus')).toHaveValue('meaning');
     await plan.getByRole('button', { name: /Hold a phrase/ }).click();
     await expect(page).toHaveURL(/path=head/);
   } finally {
@@ -77,29 +79,44 @@ test('a fresh input profile has four empty weeks without a missed-day penalty', 
   }
 });
 
-test('a saved guided block offers coaching while held and appears in this week', async ({
-  page,
-}) => {
-  test.setTimeout(100000);
-  const fixture = await accountFixture(page);
-  try {
-    await page.goto('/practice');
-    await page.getByRole('button', { name: 'Recognize a sound' }).click();
-    for (let i = 0; i < 20; i++) {
-      await expect(page.locator('.response-caption')).toContainText(/the character you heard/);
-      await page.keyboard.press('K');
-      await expect(page.locator('.recognition-result')).toBeVisible();
+for (const returning of [true, false])
+  test(`guided report ${returning ? 'holds after a week away' : 'can be held by choice'} and appears in this week`, async ({
+    page,
+  }) => {
+    test.setTimeout(100000);
+    const fixture = await accountFixture(
+      page,
+      'KM',
+      returning ? Date.now() - 9 * 86400000 : undefined,
+    );
+    try {
+      await page.goto('/practice');
+      if (returning) await expect(page.getByText(/Welcome back. Your last guided/)).toBeVisible();
+      await page.getByRole('button', { name: 'Recognize a sound' }).click();
+      for (let i = 0; i < 20; i++) {
+        await expect(page.locator('.response-caption')).toContainText(/the character you heard/);
+        await page.keyboard.press('K');
+        await expect(page.locator('.recognition-result')).toBeVisible();
+      }
+      if (returning) {
+        await expect(page.getByRole('button', { name: 'Resume countdown' })).toBeVisible();
+        await page.waitForTimeout(3200);
+      } else await page.getByRole('button', { name: /see coaching/ }).click();
+      await expect(page.getByRole('complementary', { name: 'Block coaching' })).toBeVisible();
+      await page.getByRole('button', { name: 'Finish for now' }).click();
+      const weeks = page.locator('.practice-weeks');
+      await weeks
+        .getByText(
+          returning
+            ? 'Last four weeks · 2 days of guided practice'
+            : 'Last four weeks · 1 day of guided practice',
+        )
+        .click();
+      await expect(weeks.locator('li').last()).toContainText('1 recognition · 0 copying');
+    } finally {
+      fixture.close();
     }
-    await page.getByRole('button', { name: /see coaching/ }).click();
-    await expect(page.getByRole('complementary', { name: 'Block coaching' })).toBeVisible();
-    await page.getByRole('button', { name: 'Finish for now' }).click();
-    const weeks = page.locator('.practice-weeks');
-    await weeks.getByText('Last four weeks · 1 day of guided practice').click();
-    await expect(weeks.locator('li').last()).toContainText('1 recognition · 0 copying');
-  } finally {
-    fixture.close();
-  }
-});
+  });
 
 test('the word bridge cannot silently expand a two-letter profile', async ({ page }) => {
   const fixture = await accountFixture(page);
@@ -140,6 +157,34 @@ test('short transfer sets keep answers hidden, independent and scoped to guided 
       recognition: null,
       copying: null,
     });
+  } finally {
+    fixture.close();
+  }
+});
+
+test('focus stays scoped across input changes even when local storage cannot be written', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const save = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith('dojo-focus:'))
+        throw new DOMException('Unavailable', 'QuotaExceededError');
+      save.call(this, key, value);
+    };
+  });
+  const fixture = await accountFixture(page);
+  try {
+    await page.goto('/practice');
+    const focus = page.getByRole('region', { name: "Today's plan" }).getByLabel('Focus');
+    await expect(focus).toBeVisible();
+    await page.getByRole('button', { name: 'Keyboard', exact: true }).click();
+    await expect(page.locator('.profile-toggle .selected')).toContainText('Keyboard');
+    await focus.selectOption('radio');
+    await page.getByRole('button', { name: 'Touch', exact: true }).click();
+    await expect(focus).toHaveValue('fluency');
+    await page.getByRole('button', { name: 'Keyboard', exact: true }).click();
+    await expect(focus).toHaveValue('radio');
   } finally {
     fixture.close();
   }

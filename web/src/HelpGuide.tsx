@@ -114,14 +114,26 @@ export function HelpGuide({
               first.
             </p>
             <p>
+              <strong>Returning to practice.</strong> Today’s plan shows four weeks of completed
+              guided blocks. After a week away, start one block from the plan. Its report waits for
+              you. On other days, choose Hold this moment to read coaching after your block syncs.
+            </p>
+            <p>
               <strong>Continuous copying.</strong> When individual rhythms feel familiar, try short
               groups. If you can hear each character but fall behind, reduce the overall speed in
               Tools to add space between characters without stretching their rhythms.
             </p>
             <p>
-              <strong>Words and meaning.</strong> Select letters you know in Words. Try short words,
-              then a new phrase. Listen for one detail before you copy the entire phrase. For radio
-              exchanges, practice callsigns and prosigns separately.
+              <strong>Words and meaning.</strong> Words offers a short set using only introduced
+              letters when they can form words. You can also choose your own letters. Try short
+              words, then a new phrase. Listen for one detail before you copy the entire phrase. For
+              radio exchanges, start with callsigns and prosigns.
+            </p>
+            <p>
+              <strong>First contact.</strong> In Callsigns, find the calling station, check the
+              report and continue the contact. Ask NAME? or QTH? and listen for the detail before
+              the return question. Try NAME JO to reply, AGN to repeat, or 73 to sign off. This
+              scripted practice is unscored.
             </p>
             <p>
               Try unfamiliar material on another day at the same speed. That is a better comparison

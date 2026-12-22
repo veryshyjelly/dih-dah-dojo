@@ -122,10 +122,12 @@ export class Training {
     this.tick = null;
     this.deadline = null;
   }
-  async start(options: Record<string, unknown>) {
+  private holdFirst = false;
+  async start(options: Record<string, unknown>, holdFirst = false) {
     if (this.active) await this.finish(false, 'A new exercise was selected.');
     this.sessionStart = performance.now();
     this.options = options;
+    this.holdFirst = holdFirst;
     this.emit({
       ...initial,
       phase: 'loading',
@@ -488,9 +490,10 @@ export class Training {
           this.view.source === 'guided'
             ? 'Saving on this device…'
             : 'Unscored demo / manual practice',
-        held: false,
+        held: this.holdFirst,
         remaining: 3000,
       });
+      this.holdFirst = false;
       const sync = await this.onSave(this.blockId, packet, summary, this.view.source);
       this.emit({ sync });
       this.stopping = false;

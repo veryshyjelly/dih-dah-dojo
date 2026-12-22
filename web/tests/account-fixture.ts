@@ -5,12 +5,33 @@ await init({
   module_or_path: await readFile(new URL('../public/engine/dojo_bg.wasm', import.meta.url)),
 });
 /** Test-only HTTP fixture; scoring and checkpoint acceptance still run in Rust. */
-export async function accountFixture(page: Page, introduced = 'KM') {
+export async function accountFixture(page: Page, introduced = 'KM', previous?: number) {
   const engine = new Engine();
-  engine.bootstrap(introduced, Date.now());
+  engine.bootstrap(introduced, previous ?? Date.now());
   engine.preferences(0, 600);
   let revision = 0;
   const records: string[] = [];
+  if (previous) {
+    engine.begin_session();
+    engine.prepare(
+      JSON.stringify({
+        id: 'return-visit',
+        mode: 'recognition',
+        source: 'guided',
+        now: previous,
+        at: 900,
+        seed: 123,
+      }),
+    );
+    engine.next_trial(previous);
+    engine.marker(1, 0, 48000, 1000, 0);
+    engine.marker(2, 0, 52800, 1100, 0);
+    engine.answer('K', 1100);
+    engine.close_trial(previous, 1600);
+    engine.finish(true, 2000);
+    records.push(Buffer.from(engine.record()).toString('base64'));
+    engine.end_session();
+  }
   let resetRequests = 0;
   await page.route('**/api/**', async (route) => {
     const request = route.request();
