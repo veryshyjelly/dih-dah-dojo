@@ -48,6 +48,8 @@ enum LearningEvent {
     Finish(char),
     Disclose(char, i64),
     Placement(char, bool, bool, i64),
+    // Append only: older v1 packet tags must continue to decode.
+    ReplayFinish(char, u32),
 }
 #[derive(Clone, Serialize, Deserialize)]
 struct Packet {
@@ -463,6 +465,11 @@ impl Engine {
                 );
                 reason = p.reason;
                 p.trials.into_iter().map(|t| (t.symbol, t.teach)).collect()
+            } else if source == "demo" && work.introduced == "KM" {
+                // Cover both contrasts twice, with one extra random occurrence.
+                let mut demo = ['K', 'K', 'M', 'M', if rng.unit() < 0.5 { 'K' } else { 'M' }];
+                rng.shuffle(&mut demo);
+                demo.into_iter().map(|c| (c, false)).collect()
             } else {
                 let symbols: Vec<_> = work.introduced.chars().collect();
                 (0..if source == "demo" { 5 } else { 20 })
@@ -773,7 +780,11 @@ impl Engine {
         let correct = c.response.is_some_and(|r| r.character == c.symbol);
         let assisted = a.work.assisted(c.symbol, now as i64) || c.replay;
         a.work.finish_trial(c.symbol);
-        a.events.push(LearningEvent::Finish(c.symbol));
+        a.events.push(if c.replay {
+            LearningEvent::ReplayFinish(c.symbol, a.record.trials.len() as u32)
+        } else {
+            LearningEvent::Finish(c.symbol)
+        });
         if a.record.kind == Kind::Entry {
             let clean = !c.compromised;
             a.events.push(LearningEvent::Placement(
@@ -952,6 +963,49 @@ impl Engine {
         p.record.policy_audit = None;
         p.record.validate().map_err(error)?;
         p.record.derive().map_err(error)?;
+        // Replay requests are still historical assisted exposures, not answers.
+        // Derive this view before consuming events; no durable Record changes.
+        let recognition = if p.record.context.mode == Mode::Recognition {
+            let mut replay = vec![false; p.record.trials.len()];
+            for event in &p.events {
+                if let LearningEvent::ReplayFinish(c, i) = event {
+                    let i = *i as usize;
+                    if !p.record.trials.get(i).is_some_and(|t| {
+                        t.symbol == *c && t.assisted && t.response.is_none() && !t.explicit_unknown
+                    }) || replay[i]
+                    {
+                        return Err(error("invalid replay marker"));
+                    }
+                    replay[i] = true;
+                }
+            }
+            let mut missed = String::new();
+            let (mut assisted, mut assisted_correct, mut replays) = (0, 0, 0);
+            for (t, replayed) in p.record.trials.iter().zip(replay) {
+                if t.compromised {
+                    continue;
+                }
+                if replayed {
+                    replays += 1;
+                    continue;
+                }
+                let correct = t.response.is_some_and(|r| r.character == t.symbol);
+                if t.assisted {
+                    assisted += 1;
+                    assisted_correct += i32::from(correct);
+                }
+                if !correct && !missed.contains(t.symbol) {
+                    missed.push(t.symbol);
+                }
+            }
+            Some(
+                json!({"assisted":assisted,"assistedCorrect":assisted_correct,"replays":replays,
+                "correct":p.record.metrics.target_count - p.record.metrics.attempt_distance,
+                "missed":missed}),
+            )
+        } else {
+            None
+        };
         if apply && p.source == "guided" {
             for event in p.events {
                 match event {
@@ -964,7 +1018,9 @@ impl Engine {
                         self.state.controller.introduced();
                     }
                     LearningEvent::Disclose(c, at) => self.state.profile.disclose(c, at),
-                    LearningEvent::Finish(c) => self.state.profile.finish_trial(c),
+                    LearningEvent::Finish(c) | LearningEvent::ReplayFinish(c, _) => {
+                        self.state.profile.finish_trial(c)
+                    }
                     LearningEvent::Placement(c, correct, clean, at) => {
                         if p.record.kind == Kind::Entry && clean {
                             self.state.profile.entry_seen.insert(c);
@@ -1004,7 +1060,7 @@ impl Engine {
             }
             .into();
         }
-        let summary = json!({"content":p.record.content,"utc":p.record.utc_ms,"attempt":p.record.metrics.attempt_accuracy,"finalAccuracy":p.record.metrics.final_accuracy,
+        let summary = json!({"recognition":recognition,"content":p.record.content,"utc":p.record.utc_ms,"attempt":p.record.metrics.attempt_accuracy,"finalAccuracy":p.record.metrics.final_accuracy,
             "targets":p.record.metrics.target_count,"decision":p.record.decision,"pace":p.record.pace_summary(),"reason":p.record.selection_reason,
             "gaps":p.record.rescues,"completed":p.record.completed,"interrupted":p.record.compromised,"kind":format!("{:?}",p.record.kind),"source":p.source,
             "details":progress::history_detail(&p.record),"qualifying":p.record.qualifying_check()&&p.source=="guided"});

@@ -76,6 +76,40 @@ test('assisted replay, unknown and expired captures stay distinct', () => {
   assert.equal(JSON.parse(engine.answer('K', 20000)).accepted, false);
   engine.free();
 });
+test('a replay request is not a missed answer; the retry remains assisted on both engines', () => {
+  const browser = new Engine(),
+    server = new Engine();
+  try {
+    const now = Date.now();
+    browser.prepare(
+      JSON.stringify({
+        id: 'replay-summary',
+        mode: 'recognition',
+        source: 'demo',
+        characters: 'KM',
+        now,
+        at: 0,
+      }),
+    );
+    const request = capture(browser, 'replay');
+    browser.disclose(request.expected, now);
+    const retry = capture(browser, request.expected);
+    assert.equal(retry.correct, true);
+    const result = JSON.parse(browser.finish(false, 3000));
+    assert.equal(result.targets, 0);
+    assert.deepEqual(result.recognition, {
+      correct: 0,
+      assisted: 1,
+      assistedCorrect: 1,
+      replays: 1,
+      missed: '',
+    });
+    assert.deepEqual(JSON.parse(server.accept(browser.packet(), true)), result);
+  } finally {
+    browser.free();
+    server.free();
+  }
+});
 test('manual tool evidence never enters adaptive progress and interrupted copying can be saved', () => {
   const engine = new Engine();
   engine.prepare(
