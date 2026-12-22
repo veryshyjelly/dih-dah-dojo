@@ -34,3 +34,10 @@ Callsign rounds SHALL allow optional variations in pitch and character speed wit
 #### Scenario: Change of station
 - **WHEN** a learner advances to the next call with rotation selected
 - **THEN** the next station has a different tone and a character speed no slower than its effective speed and no greater than 60 WPM
+
+### Requirement: Simulated contact
+After QSO feedback a learner SHALL be able to play a local reply and receive a synthetic RST report. The incoming station SHALL retain the caller's pitch, pace and condition. Rehearsal MUST NOT write a trial or revise first-copy evidence.
+
+#### Scenario: Repeating an incoming report
+- **WHEN** the learner requests the report again after hearing their reply
+- **THEN** the same report plays, accepting a three-digit response separately from the submitted call

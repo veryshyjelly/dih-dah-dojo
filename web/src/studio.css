@@ -526,3 +526,39 @@ main .callsign-practice .callsign-text-action {
   color: var(--muted);
   margin-top: 5px;
 }
+.qso-reply {
+  background: var(--theme-soft-background);
+  padding: clamp(14px, 2.2vw, 24px);
+  margin: 18px 0;
+  border-radius: 14px;
+  text-align: left;
+}
+.qso-reply h3 {
+  margin: 8px 0;
+  font-size: 22px;
+}
+.qso-reply p {
+  line-height: 1.5;
+  color: var(--muted);
+  margin: 8px 0;
+}
+.qso-reply code {
+  font: 600 17px var(--font-instrument);
+  overflow-wrap: anywhere;
+}
+.qso-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+.qso-controls input {
+  padding: 9px;
+  width: 5em;
+  font-size: 17px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  border-radius: 8px;
+}

@@ -552,3 +552,46 @@ test('rotation changes operators between calls, never during replays', async ({ 
     fixture.close();
   }
 });
+
+test('a simulated QSO waits for a reply, retains its RST on repeat and does not rescore', async ({
+  page,
+}) => {
+  const fixture = await accountFixture(page);
+  try {
+    await captureAudio(page);
+    await page.goto('/callsigns?path=qso');
+    await page.getByLabel('Character WPM', { exact: true }).fill('60');
+    await page.getByLabel('Effective WPM', { exact: true }).fill('60');
+    await page.getByRole('button', { name: 'Start callsign round' }).click();
+    await page.getByRole('button', { name: /^Play call/ }).click();
+    await page.getByRole('button', { name: /^Replay call/ }).waitFor();
+    const getAudio = () => page.evaluate(() => (window as any).callsignAudio as string[]);
+    const caller = (await getAudio())[0].split(' ')[3];
+    const contact = page.getByRole('region', { name: 'Simulated contact' });
+    await expect(contact).toHaveCount(0);
+    await page.getByLabel('Callsign you heard').fill(caller);
+    await page.getByRole('button', { name: /^Check call/ }).click();
+    await expect(page.locator('.callsign-feedback-labels')).toContainText('Independent · exact');
+    const receive = contact.getByRole('button', { name: 'Receive report' });
+    await expect(receive).toBeDisabled();
+    await contact.getByRole('button', { name: 'Play my reply' }).click();
+    await receive.click();
+    const reportInput = contact.getByLabel('RST report');
+    await expect(reportInput).toBeVisible();
+    const [, reply, answer] = await getAudio();
+    expect(reply).toBe(`${caller} DE M0DDJ K`);
+    expect(answer).toContain(`M0DDJ DE ${caller} UR RST `);
+    await contact.getByRole('button', { name: 'Repeat report' }).click();
+    await expect(reportInput).toBeEnabled();
+    expect((await getAudio())[3]).toEqual(answer);
+    await reportInput.fill(answer.split(' ')[5]);
+    await reportInput.press('Enter');
+    await expect(contact.getByRole('status')).toContainText('Correct.');
+    await expect(page.locator('.callsign-feedback-labels')).toContainText('Independent · exact');
+    expect(await localActivityCount(page)).toBe(1);
+    await page.getByRole('button', { name: 'Next call' }).click();
+    await expect(contact).toHaveCount(0);
+  } finally {
+    fixture.close();
+  }
+});

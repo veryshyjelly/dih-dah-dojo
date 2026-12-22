@@ -3,4 +3,4 @@
 - [x] Offer a goal-aware daily plan using actual guided activity.
 - [x] Open pair practice from recurring substitutions.
 - [x] Add a graduated head-copy path.
-- [ ] Add variable operators and simulated radio exchanges.
+- [x] Add variable operators and simulated radio exchanges.

@@ -29,6 +29,7 @@ import type { EngineClient } from './engine-client';
 import type { Snapshot } from './types';
 import { audio } from './audio';
 import { operator } from './radio';
+import { QsoExchange } from './QsoExchange';
 import { LanguageStore } from './language-store';
 import type {
   CallsignActivity,
@@ -46,6 +47,7 @@ type Trial = {
   id: string;
   item: CallsignItem;
   frequency: number;
+  report: string;
   c: number;
   e: number;
   speedMode: 'fixed' | 'adaptive';
@@ -78,7 +80,7 @@ const modes: { id: CallsignMode; title: string; note: string; icon: typeof Radio
   {
     id: 'qso',
     title: 'Find the calling station',
-    note: 'Pick a call out of CQ and DE.',
+    note: 'Copy CQ, then answer and receive an RST report.',
     icon: Headphones,
   },
   {
@@ -275,6 +277,12 @@ export function CallsignPractice({
       id: crypto.randomUUID(),
       item,
       ...station,
+      report:
+        item.mode === 'qso'
+          ? ['459', '479', '559', '579', '589', '599'][
+              crypto.getRandomValues(new Uint32Array(1))[0] % 6
+            ]
+          : '',
       e: pace,
       speedMode: roundPace.current.speedMode,
       phase: 'ready',
@@ -428,6 +436,35 @@ export function CallsignPractice({
         pause('The signal stopped. Replay when ready.');
         setMessage(faultText(error));
       }
+    }
+  }
+  async function exchangeAudio(text: string, incoming: boolean) {
+    const t = trialRef.current;
+    if (!t?.result || t.phase !== 'feedback' || busyRef.current || playingRef.current) return false;
+    const token = ++generation.current;
+    setPlaying(true);
+    setMessage('');
+    audio.volume = snapshot.volume;
+    audio.frequency = incoming ? t.frequency : snapshot.frequency;
+    try {
+      const sound = await audio.play(
+        {
+          text,
+          c: t.c,
+          e: t.e,
+          rescue: false,
+          condition: incoming ? t.item.condition : 'clean',
+          interferer: incoming ? (t.item.interferer ?? undefined) : undefined,
+        },
+        () => current(token, t.id),
+      );
+      const stopped = await sound.finished;
+      return !stopped && current(token, t.id);
+    } catch (error) {
+      if (current(token, t.id)) setMessage(faultText(error));
+      return false;
+    } finally {
+      if (current(token, t.id)) setPlaying(false);
     }
   }
   async function submit(reveal = false, unknown = false) {
@@ -634,7 +671,7 @@ export function CallsignPractice({
         if (
           event.key === 'Enter' &&
           !event.repeat &&
-          (event.target as HTMLElement)?.closest('button, summary, select')
+          (event.target as HTMLElement)?.closest('button, summary, select, .qso-reply')
         )
           return;
         event.preventDefault();
@@ -1284,6 +1321,16 @@ export function CallsignPractice({
                           call when you are ready.
                         </p>
                       </details>
+                      {trial.item.own_call && (
+                        <QsoExchange
+                          key={trial.id}
+                          caller={trial.item.text}
+                          own={trial.item.own_call}
+                          report={trial.report}
+                          disabled={disabled}
+                          listen={exchangeAudio}
+                        />
+                      )}
                       <div className="callsign-feedback-actions">
                         <button
                           className="callsign-outline-button"
