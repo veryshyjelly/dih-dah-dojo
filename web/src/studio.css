@@ -596,3 +596,14 @@ main .callsign-practice .callsign-text-action {
   font: 600 16px var(--font-instrument);
   color: var(--theme-accent-text);
 }
+.word-bridge h3 {
+  margin: 8px 0;
+  font-size: clamp(19px, 2.5vw, 24px);
+}
+.word-bridge .btn {
+  margin-top: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}

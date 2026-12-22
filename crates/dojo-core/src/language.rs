@@ -67,6 +67,34 @@ pub fn select(repertoire: &str, set: &str, min: usize, max: usize, seed: u64) ->
     items.truncate(10);
     items
 }
+/// A small transfer set, biased toward the first supported sound in priority order.
+/// Shuffle again after selection so position is never a cue to the answer.
+pub fn bridge(repertoire: &str, priority: &str, seed: u64) -> Vec<Item> {
+    let mut pool: Vec<_> = words()
+        .into_iter()
+        .filter(|w| {
+            w.set == "words"
+                && (2..=4).contains(&w.text.len())
+                && w.text.chars().all(|c| repertoire.contains(c))
+        })
+        .collect();
+    let mut rng = Random::new(seed);
+    rng.shuffle(&mut pool);
+    if let Some(target) = priority
+        .chars()
+        .find(|&c| pool.iter().any(|w| w.text.contains(c)))
+    {
+        // Reserve up to two of five positions for other rhythms where possible.
+        let (mut focus, mut other): (Vec<_>, Vec<_>) =
+            pool.into_iter().partition(|w| w.text.contains(target));
+        focus.truncate(3.max(5usize.saturating_sub(other.len())));
+        focus.append(&mut other);
+        pool = focus;
+    }
+    pool.truncate(5);
+    rng.shuffle(&mut pool);
+    pool
+}
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct Activity {
     pub version: u8,
@@ -244,6 +272,32 @@ mod tests {
         assert_eq!(evaluate(&a).unwrap().correct, Some(false));
         a.answer = None;
         assert_eq!(evaluate(&a).unwrap().correct, None);
+    }
+    #[test]
+    fn bridge_respects_repertoire_and_balances_focus_with_other_words() {
+        assert!(bridge("KM", "M", 42).is_empty());
+        assert_eq!(bridge("ME", "", 42)[0].text, "ME");
+        let known = "RSTANO";
+        let sample = bridge(known, "ZA", 17);
+        assert_eq!(sample.len(), 5);
+        assert_eq!(sample.iter().filter(|w| w.text.contains('A')).count(), 3);
+        assert!(sample.iter().all(|w| w.set == "words"
+            && (2..=4).contains(&w.text.len())
+            && w.text.chars().all(|c| known.contains(c))));
+        assert_eq!(
+            sample
+                .iter()
+                .map(|w| &w.id)
+                .collect::<std::collections::HashSet<_>>()
+                .len(),
+            5
+        );
+        assert!(
+            sample
+                .iter()
+                .map(|w| &w.id)
+                .eq(bridge(known, "ZA", 17).iter().map(|w| &w.id))
+        );
     }
     #[test]
     fn selection_is_bounded_unique_and_seeded() {

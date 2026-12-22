@@ -1030,7 +1030,7 @@ export default function App() {
                   <section className="page language-page" aria-label="Word training">
                     <div className="tool-panel">
                       <LanguagePractice
-                        key={`word-${user?.id || 'guest'}`}
+                        key={`word-${user?.id || 'guest'}-${profile}-${snapshot.entryComplete}`}
                         kind="word"
                         engine={engine}
                         owner={user?.id || 'guest'}

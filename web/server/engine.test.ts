@@ -192,3 +192,14 @@ test('contrast draws ten of each, stays manual and rejects a single sound', () =
   assert.deepEqual(JSON.parse(engine.progress(Date.now(), 30)).recentGuided.recognition, []);
   engine.free();
 });
+
+test('the transfer selector reads only the current profile and preserves its checkpoint', () => {
+  const engine = new Engine();
+  engine.bootstrap('KMURES', Date.now());
+  const before = engine.checkpoint();
+  const words = JSON.parse(engine.language_bridge(Date.now(), 17));
+  assert.equal(words.length, 5);
+  assert.ok(words.every((w: { text: string }) => /^[KMURES]{2,4}$/.test(w.text)));
+  assert.deepEqual(engine.checkpoint(), before);
+  engine.free();
+});

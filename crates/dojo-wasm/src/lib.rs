@@ -211,6 +211,26 @@ impl Engine {
             seed as u64
         )))
     }
+    pub fn language_bridge(&self, now: f64, seed: f64) -> String {
+        let profile = &self.state.profile;
+        let context = Context::copying(profile.copying_c, profile.copying_e, Material::Groups);
+        let mut priority: Vec<_> = profile
+            .introduced
+            .chars()
+            .filter(char::is_ascii_uppercase)
+            .filter_map(|c| {
+                let estimate = self.state.learner.estimate(c, context, now as i64);
+                estimate.reliable.then_some((c, estimate.mean))
+            })
+            .collect();
+        priority.sort_by(|a, b| a.1.total_cmp(&b.1));
+        let sounds: String = priority.into_iter().map(|(c, _)| c).collect();
+        view(json!(dojo_core::language::bridge(
+            &profile.introduced,
+            &sounds,
+            seed as u64
+        )))
+    }
     pub fn language_encode(&self, json: &str) -> Result<Vec<u8>> {
         if json.len() > dojo_core::prosigns::MAX_PACKET {
             return Err(error("Activity too large"));

@@ -5,9 +5,9 @@ await init({
   module_or_path: await readFile(new URL('../public/engine/dojo_bg.wasm', import.meta.url)),
 });
 /** Test-only HTTP fixture; scoring and checkpoint acceptance still run in Rust. */
-export async function accountFixture(page: Page) {
+export async function accountFixture(page: Page, introduced = 'KM') {
   const engine = new Engine();
-  engine.bootstrap('KM', Date.now());
+  engine.bootstrap(introduced, Date.now());
   engine.preferences(0, 600);
   let revision = 0;
   const records: string[] = [];

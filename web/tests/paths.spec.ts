@@ -100,3 +100,47 @@ test('a saved guided block offers coaching while held and appears in this week',
     fixture.close();
   }
 });
+
+test('the word bridge cannot silently expand a two-letter profile', async ({ page }) => {
+  const fixture = await accountFixture(page);
+  try {
+    await page.goto('/practice');
+    await page.getByRole('button', { name: /Recognize whole words/ }).click();
+    const bridge = page.getByRole('region', { name: 'From sounds to words' });
+    await expect(bridge).toContainText('None of the 2–4 letter words fit');
+    await expect(bridge.getByRole('button')).toHaveCount(0);
+    await expect(page.locator('.word-letter-picker button[aria-pressed=true]')).toHaveCount(2);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('short transfer sets keep answers hidden, independent and scoped to guided letters', async ({
+  page,
+}) => {
+  const fixture = await accountFixture(page, 'ME');
+  try {
+    await page.goto('/words');
+    const bridge = page.getByRole('region', { name: 'From sounds to words' });
+    await expect(bridge).toContainText('Try 1 short word');
+    await page.getByRole('button', { name: 'Clear letters' }).click();
+    await bridge.getByRole('button', { name: /Start short set/ }).click();
+    await expect(page.locator('.language-strip')).toContainText('Word 1 / 1 · guided letters');
+    await expect(page.locator('.language-readout')).toHaveText('Ready when you are.');
+    await page.getByRole('button', { name: 'Play F6', exact: true }).click();
+    await expect(page.locator('.language-readout')).toHaveText('What did you hear?');
+    await page.getByLabel('Your answer').fill('ME');
+    await page.getByRole('button', { name: 'Check answer' }).click();
+    await expect(page.locator('.language-readout strong')).toHaveText('ME');
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(page.locator('.language-summary')).toContainText(
+      '1 / 1 independent words correct',
+    );
+    expect(JSON.parse(fixture.engine.progress(Date.now(), 30)).lastGuided).toEqual({
+      recognition: null,
+      copying: null,
+    });
+  } finally {
+    fixture.close();
+  }
+});
