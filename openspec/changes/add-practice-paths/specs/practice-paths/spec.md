@@ -20,3 +20,10 @@ Manual contrast SHALL prioritize recurring recognition substitutions between int
 #### Scenario: Two known sounds
 - **WHEN** a learner opens a contrast round
 - **THEN** each sound occurs ten times in shuffled order and touch offers exactly those two responses
+
+### Requirement: Head copy progression
+The message studio SHALL offer unscored reflection, phrase detail selection and longer message recall without choices. Learners control pace, repertoire and advancement. The path SHOULD prefer unfamiliar content from a bounded sample using available history.
+
+#### Scenario: Unaided detail
+- **WHEN** the learner finishes hearing a message at the third step
+- **THEN** the question accepts a typed detail with no suggested answers and ordinary replay and disclosure rules apply

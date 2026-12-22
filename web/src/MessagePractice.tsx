@@ -65,7 +65,28 @@ type Props = {
   onProgress: () => void;
   onSignin: () => void;
   reviewItems?: string[];
+  initialHeadCopy?: boolean;
 };
+const steps = [
+  {
+    stage: 'phrase',
+    task: 'listen',
+    label: 'Follow the phrase',
+    prompt: 'Picture the scene, then reflect on what you understood. No score.',
+  },
+  {
+    stage: 'phrase',
+    task: 'detail',
+    label: 'Pick one detail',
+    prompt: 'Hold the phrase until it ends. Choose the detail you heard, or type it.',
+  },
+  {
+    stage: 'message',
+    task: 'detail',
+    label: 'Recall unaided',
+    prompt: 'Keep the meaning of a longer message in mind. Type just the detail, without choices.',
+  },
+] as const;
 const tasks: { id: MessageTask; title: string; description: string; icon: typeof Ear }[] = [
   {
     id: 'detail',
@@ -108,12 +129,20 @@ function SavedMessagePractice({
   onProgress,
   onSignin,
   reviewItems = [],
+  initialHeadCopy = false,
 }: Props) {
   const [catalog, setCatalog] = useState<MessageCatalog | null>(null);
   const [catalogError, setCatalogError] = useState('');
   const [reload, setReload] = useState(0);
   const [stage, setStage] = useState<MessageStage>('phrase');
-  const [task, setTask] = useState<MessageTask>('detail');
+  const [task, setTask] = useState<MessageTask>(initialHeadCopy ? 'listen' : 'detail');
+  const [level, setLevel] = useState(initialHeadCopy ? 0 : -1);
+  const step = steps[level];
+  function selectLevel(n: number) {
+    setLevel(n);
+    setStage(steps[n].stage);
+    setTask(steps[n].task);
+  }
   const [family, setFamily] = useState<MessageFamily>('mixed');
   const [allSounds, setAllSounds] = useState(false);
   const [c, setC] = useState(Math.max(5, Math.min(60, snapshot.copyingC || 20)));
@@ -348,10 +377,19 @@ function SavedMessagePractice({
           : (
               await engine.json<MessageGeneration>(
                 'message_generate',
-                JSON.stringify(config(crypto.getRandomValues(new Uint32Array(1))[0])),
+                JSON.stringify(
+                  config(crypto.getRandomValues(new Uint32Array(1))[0], step ? 30 : count),
+                ),
               )
             ).items;
       if (!current(token)) return;
+      if (step && !asReview) {
+        // Prefer new material within the shuffled sample, retaining random order within each group.
+        items.sort(
+          (a, b) => Number(seen.current.has(a.content_id)) - Number(seen.current.has(b.content_id)),
+        );
+        items.splice(count);
+      }
       if (!items.length) {
         setNotice(
           'No material fits these sounds and settings. Try a different topic or explicitly include all sounds.',
@@ -683,6 +721,11 @@ function SavedMessagePractice({
   const independent = results.filter((value) => value.first.eligible);
   const exact = independent.filter((value) => value.first.first_exact).length;
   const listened = results.filter((value) => value.latest.exposure).length;
+  const pathRound = step && !review.current;
+  const nextStep =
+    pathRound && results.length === round.length && listened === round.length
+      ? steps[level + 1]
+      : undefined;
   const TaskIcon = tasks.find((value) => value.id === trial?.item.task)?.icon ?? Headphones;
 
   return (
@@ -750,66 +793,94 @@ function SavedMessagePractice({
           ) : (
             <div className="message-setup-layout">
               <div className="message-setup-main">
-                <div
-                  className="message-stage-control"
-                  role="group"
-                  aria-label="Connected listening stage"
-                >
-                  <button
-                    className={stage === 'phrase' ? 'selected' : ''}
-                    aria-pressed={stage === 'phrase'}
-                    onClick={() => setStage('phrase')}
-                  >
-                    <BookOpen size={22} />
-                    <span>
-                      <strong>Short phrases</strong>
-                      <small>A few words, held together.</small>
-                    </span>
-                    {stage === 'phrase' && <Check size={17} />}
-                  </button>
-                  <button
-                    className={stage === 'message' ? 'selected' : ''}
-                    aria-pressed={stage === 'message'}
-                    onClick={() => setStage('message')}
-                  >
-                    <MessageCircle size={22} />
-                    <span>
-                      <strong>Short messages</strong>
-                      <small>A thought with more to follow.</small>
-                    </span>
-                    {stage === 'message' && <Check size={17} />}
-                  </button>
-                </div>
-                <div className="message-section-heading">
-                  <span>
-                    <Headphones size={18} />
-                    What would you like to practise?
-                  </span>
-                </div>
-                <div
-                  className="message-task-grid"
-                  role="group"
-                  aria-label="Connected listening task"
-                >
-                  {tasks.map((value) => {
-                    const Icon = value.icon;
-                    return (
-                      <button
-                        key={value.id}
-                        className={task === value.id ? 'selected' : ''}
-                        aria-pressed={task === value.id}
-                        onClick={() => setTask(value.id)}
-                      >
-                        <span>
-                          <Icon size={23} />
-                          {task === value.id && <Check size={16} />}
-                        </span>
-                        <strong>{value.title}</strong>
-                        <small>{value.description}</small>
+                <section className="listening-path" aria-label="Head copy path">
+                  <div className="plan-title">
+                    <h3>Head copy</h3>
+                    <button
+                      className="message-text-button"
+                      aria-pressed={!step}
+                      onClick={() => setLevel(-1)}
+                    >
+                      Custom round
+                    </button>
+                  </div>
+                  <div className="path-steps">
+                    {steps.map(({ label }, i) => (
+                      <button key={label} aria-pressed={level === i} onClick={() => selectLevel(i)}>
+                        <span>0{i + 1}</span>
+                        {label}
                       </button>
-                    );
-                  })}
-                </div>
+                    ))}
+                  </div>
+                  <p>
+                    {step?.prompt ??
+                      'Choose a step to listen without transcribing, or build your own round below.'}
+                  </p>
+                </section>
+                {!step && (
+                  <>
+                    <div
+                      className="message-stage-control"
+                      role="group"
+                      aria-label="Connected listening stage"
+                    >
+                      <button
+                        className={stage === 'phrase' ? 'selected' : ''}
+                        aria-pressed={stage === 'phrase'}
+                        onClick={() => setStage('phrase')}
+                      >
+                        <BookOpen size={22} />
+                        <span>
+                          <strong>Short phrases</strong>
+                          <small>A few words, held together.</small>
+                        </span>
+                        {stage === 'phrase' && <Check size={17} />}
+                      </button>
+                      <button
+                        className={stage === 'message' ? 'selected' : ''}
+                        aria-pressed={stage === 'message'}
+                        onClick={() => setStage('message')}
+                      >
+                        <MessageCircle size={22} />
+                        <span>
+                          <strong>Short messages</strong>
+                          <small>A thought with more to follow.</small>
+                        </span>
+                        {stage === 'message' && <Check size={17} />}
+                      </button>
+                    </div>
+                    <div className="message-section-heading">
+                      <span>
+                        <Headphones size={18} />
+                        What would you like to practise?
+                      </span>
+                    </div>
+                    <div
+                      className="message-task-grid"
+                      role="group"
+                      aria-label="Connected listening task"
+                    >
+                      {tasks.map((value) => {
+                        const Icon = value.icon;
+                        return (
+                          <button
+                            key={value.id}
+                            className={task === value.id ? 'selected' : ''}
+                            aria-pressed={task === value.id}
+                            onClick={() => setTask(value.id)}
+                          >
+                            <span>
+                              <Icon size={23} />
+                              {task === value.id && <Check size={16} />}
+                            </span>
+                            <strong>{value.title}</strong>
+                            <small>{value.description}</small>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
                 <section className="message-settings" aria-label="Connected practice settings">
                   <div className="message-section-heading">
                     <span>
@@ -1064,7 +1135,9 @@ function SavedMessagePractice({
                     </h2>
                     <p>
                       {!trial.played
-                        ? 'Listen as a whole. There is no need to get ahead of the sound.'
+                        ? pathRound
+                          ? step.prompt
+                          : 'Listen as a whole. There is no need to get ahead of the sound.'
                         : trial.item.task === 'listen'
                           ? 'This is your reflection, without an accuracy score.'
                           : trial.item.task === 'detail'
@@ -1260,23 +1333,25 @@ function SavedMessagePractice({
                             <Check size={16} />
                           </button>
                         </div>
-                        {trial.item.task === 'detail' && !!trial.item.choices.length && (
-                          <div
-                            className="message-detail-choices"
-                            role="group"
-                            aria-label="Message detail choices"
-                          >
-                            {trial.item.choices.map((choice) => (
-                              <button
-                                key={choice.id}
-                                disabled={disabled || trial.revision >= 32}
-                                onClick={() => void submit({ answer: choice.id })}
-                              >
-                                {choice.label}
-                              </button>
-                            ))}
-                          </div>
-                        )}
+                        {trial.item.task === 'detail' &&
+                          !(pathRound && level === 2) &&
+                          !!trial.item.choices.length && (
+                            <div
+                              className="message-detail-choices"
+                              role="group"
+                              aria-label="Message detail choices"
+                            >
+                              {trial.item.choices.map((choice) => (
+                                <button
+                                  key={choice.id}
+                                  disabled={disabled || trial.revision >= 32}
+                                  onClick={() => void submit({ answer: choice.id })}
+                                >
+                                  {choice.label}
+                                </button>
+                              ))}
+                            </div>
+                          )}
                         {!trial.result && (
                           <div className="message-answer-actions">
                             <button
@@ -1336,7 +1411,11 @@ function SavedMessagePractice({
           </span>
           <span className="eyebrow">A LITTLE MORE CONNECTED</span>
           <h1>One thought at a time.</h1>
-          <p>Keep the first answers. Give the difficult parts another listen.</p>
+          <p>
+            {pathRound && task === 'listen'
+              ? 'Reflection is unscored. When you can follow the phrase, try recalling a detail.'
+              : 'Keep the first answers. Give the difficult parts another listen.'}
+          </p>
           <div className="message-summary-stats">
             <div>
               <strong>{independent.length}</strong>
@@ -1356,6 +1435,20 @@ function SavedMessagePractice({
             progress. They do not raise your guided training targets.
           </p>
           <div className="message-summary-actions">
+            {nextStep && (
+              <button
+                className="button"
+                onClick={() => {
+                  roundGeneration.current++;
+                  selectLevel(level + 1);
+                  setDone(false);
+                  setRound([]);
+                  setNotice('');
+                }}
+              >
+                Try next: {nextStep.label} <ArrowRight size={17} />
+              </button>
+            )}
             <button
               className="button"
               disabled={!!pendingEvaluation.current}

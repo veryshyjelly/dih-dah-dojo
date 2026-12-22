@@ -468,3 +468,41 @@ main .callsign-practice .callsign-text-action {
 .daily-plan .mode-cards p {
   font-size: 14px;
 }
+.listening-path {
+  padding: 20px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  margin-bottom: 16px;
+}
+.path-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(135px, 100%), 1fr));
+  gap: 8px;
+}
+.path-steps button {
+  padding: 12px;
+  text-align: left;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 600;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.path-steps button span {
+  display: block;
+  font: 600 13px var(--font-instrument);
+  color: var(--theme-accent-text);
+  margin-bottom: 6px;
+}
+.path-steps button[aria-pressed='true'] {
+  border-color: var(--theme-accent-text);
+  background: var(--theme-soft-background);
+}
+.listening-path p {
+  margin: 14px 0 0;
+  line-height: 1.5;
+  color: var(--muted);
+  font-size: 15px;
+}

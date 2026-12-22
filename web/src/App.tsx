@@ -990,6 +990,7 @@ export default function App() {
                     }
                   >
                     <MessagePractice
+                      initialHeadCopy={new URLSearchParams(query).get('path') === 'head'}
                       key={`messages-${user?.id || 'guest'}-${query}`}
                       engine={engine}
                       owner={user?.id || 'guest'}

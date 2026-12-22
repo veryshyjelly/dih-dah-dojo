@@ -36,3 +36,28 @@ test('a manual contrast offers two introduced touch keys', async ({ page }) => {
     fixture.close();
   }
 });
+test('head copy moves from unscored reflection to uncued message recall', async ({ page }) => {
+  const fixture = await accountFixture(page);
+  try {
+    await page.goto('/words?mode=messages&path=head');
+    const path = page.getByRole('region', { name: 'Head copy path' });
+    await expect(path.getByRole('button', { name: /Follow the phrase/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(page.getByText('No material fits these sounds yet.')).toBeVisible();
+    await page.getByRole('button', { name: 'Include all sounds' }).click();
+    await page.getByLabel('Character WPM', { exact: true }).fill('60');
+    await page.getByLabel('Effective WPM', { exact: true }).fill('60');
+    await path.getByRole('button', { name: /Recall unaided/ }).click();
+    await page.getByRole('button', { name: 'Start connected round' }).click();
+    await expect(page.getByText('A SHORT MESSAGE', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: /Play example/ }).click();
+    await expect(page.getByLabel('Your message detail')).toBeVisible({ timeout: 25000 });
+    await expect(page.getByRole('group', { name: 'Message detail choices' })).toHaveCount(0);
+    await page.getByRole('button', { name: /Finish round/ }).click();
+    await expect(page.getByText(/Try next:/)).toHaveCount(0);
+  } finally {
+    fixture.close();
+  }
+});
