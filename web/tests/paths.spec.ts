@@ -61,3 +61,18 @@ test('head copy moves from unscored reflection to uncued message recall', async 
     fixture.close();
   }
 });
+
+test('a fresh input profile has four empty weeks without a missed-day penalty', async ({
+  page,
+}) => {
+  const fixture = await accountFixture(page);
+  try {
+    await page.goto('/practice');
+    const view = page.locator('.practice-weeks');
+    await view.getByText('Last four weeks · 0 days of guided practice').click();
+    await expect(view.getByText('0 / 7 days')).toHaveCount(4);
+    await expect(page.getByText(/Your last guided practice/)).toHaveCount(0);
+  } finally {
+    fixture.close();
+  }
+});

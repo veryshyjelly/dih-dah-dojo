@@ -68,3 +68,34 @@ export function contrasts(characters: Progress['characters']) {
   }
   return [...pairs.values()].sort((a, b) => b.count - a.count);
 }
+
+// Convert *calendar labels* to consecutive integers, not elapsed 24-hour intervals.
+function localDay(date: Date) {
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000;
+}
+export function practiceWeeks(data: Pick<Progress, 'recentGuided' | 'lastGuided'>, now: Date) {
+  const today = localDay(now);
+  const weeks = Array.from({ length: 4 }, (_, i) => {
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 27 + i * 7);
+    const end = new Date(start);
+    end.setDate(start.getDate() + 6);
+    return { start, end, recognition: 0, copying: 0, days: new Set<number>() };
+  });
+  for (const mode of ['recognition', 'copying'] as const) {
+    for (const at of data.recentGuided[mode]) {
+      const day = localDay(new Date(at));
+      const week = weeks[Math.floor((day - today + 27) / 7)];
+      if (!week || at > +now) continue;
+      week[mode]++;
+      week.days.add(day);
+    }
+  }
+  const last = Object.values(data.lastGuided).filter(
+    (at): at is number => at !== null && at <= +now,
+  );
+  return {
+    weeks,
+    active: weeks.reduce((n, w) => n + w.days.size, 0),
+    gap: last.length ? today - localDay(new Date(Math.max(...last))) : null,
+  };
+}

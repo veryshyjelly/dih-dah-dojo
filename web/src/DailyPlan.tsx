@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowUpRight, Check, Headphones, Keyboard } from 'lucide-react';
-import { contrasts, dailyPlan, type Goal } from './curriculum';
+import { contrasts, dailyPlan, practiceWeeks, type Goal } from './curriculum';
 import type { Progress, Snapshot } from './types';
 export function DailyPlan({
   data,
@@ -24,6 +24,8 @@ export function DailyPlan({
     const timer = setInterval(() => setNow(new Date()), 60000);
     return () => clearInterval(timer);
   }, []);
+  const { weeks, active, gap } = practiceWeeks(data, now);
+  const dateFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
   const pairs = contrasts(data.characters);
   const [picked, pick] = useState('');
   const pair = pairs.find((p) => p.sounds === picked) ?? pairs[0];
@@ -41,10 +43,33 @@ export function DailyPlan({
           </select>
         </label>
       </div>
+      <details className="practice-weeks">
+        <summary>
+          Last four weeks · {active} {active === 1 ? 'day' : 'days'} of guided practice
+        </summary>
+        <ol>
+          {weeks.map((w) => (
+            <li key={+w.start}>
+              <strong>
+                {dateFormat.format(w.start)} – {dateFormat.format(w.end)}
+              </strong>
+              <span>{w.days.size} / 7 days</span>
+              <span>
+                {w.recognition} recognition · {w.copying} copying
+              </span>
+            </li>
+          ))}
+        </ol>
+        <small>
+          Completed guided blocks on this input profile. Rest days don’t count against you.
+        </small>
+      </details>
       <p>
-        {steps.every((s) => s.done)
-          ? 'Both guided blocks complete. Stop here or try the optional exercise.'
-          : 'Try one block of each. End after the summary or continue at your own pace.'}
+        {gap !== null && gap >= 7
+          ? `Welcome back. Your last guided practice was ${gap} days ago. Try just the first block today. There’s no backlog to clear.`
+          : steps.every((s) => s.done)
+            ? 'Both guided blocks complete. Stop here or try the optional exercise.'
+            : 'Try one block of each. End after the summary or continue at your own pace.'}
       </p>
       <div className="mode-cards">
         {steps.map(({ mode, done, hint }, i) => (

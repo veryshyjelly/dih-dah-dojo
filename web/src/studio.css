@@ -562,3 +562,37 @@ main .callsign-practice .callsign-text-action {
   color: var(--ink);
   border-radius: 8px;
 }
+.practice-weeks {
+  padding: 14px 0;
+  border-block: 1px solid var(--line);
+  margin-block: 16px;
+  color: var(--muted);
+  font-size: 15px;
+}
+.practice-weeks summary {
+  cursor: pointer;
+  color: var(--ink);
+  font-weight: 600;
+}
+.practice-weeks ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+  gap: 10px;
+  list-style: none;
+  padding: 0;
+}
+.practice-weeks li {
+  display: grid;
+  gap: 5px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: 14px;
+}
+.practice-weeks li strong {
+  color: var(--ink);
+}
+.practice-weeks li span:first-of-type {
+  font: 600 16px var(--font-instrument);
+  color: var(--theme-accent-text);
+}

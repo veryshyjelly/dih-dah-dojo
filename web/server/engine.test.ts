@@ -37,6 +37,10 @@ test('WASM uses injected clocks, native scores and replayable binary checkpoints
     recognition: result.utc,
     copying: null,
   });
+  const recent = (now: number) => JSON.parse(engine.progress(now, 30)).recentGuided;
+  assert.deepEqual(recent(result.utc), { recognition: [result.utc], copying: [] });
+  assert.deepEqual(recent(result.utc - 1).recognition, []);
+  assert.deepEqual(recent(result.utc + 30 * 86400000).recognition, []);
   const server = new Engine();
   server.bootstrap('KM', Date.now());
   server.begin_session();
@@ -185,5 +189,6 @@ test('contrast draws ten of each, stays manual and rejects a single sound', () =
   engine.finish(true, 21500);
   assert.deepEqual(draws.sort().join(''), 'K'.repeat(10) + 'M'.repeat(10));
   assert.equal(JSON.parse(engine.progress(Date.now(), 30)).lastGuided.recognition, null);
+  assert.deepEqual(JSON.parse(engine.progress(Date.now(), 30)).recentGuided.recognition, []);
   engine.free();
 });

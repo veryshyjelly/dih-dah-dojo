@@ -951,10 +951,12 @@ impl Engine {
             let copy=self.state.learner.estimate(c,Context::copying(self.state.profile.copying_c,self.state.profile.copying_e,Material::Groups),now as i64);
             json!({"symbol":c.to_string(),"introduced":self.state.profile.introduced.contains(c),"recognition":estimate(&r),"copying":estimate(&copy),
                 "due":self.state.profile.reviews.get(&c).is_some_and(|r|r.due_ms<=now as i64)})}).collect();
-        let last_guided = |kind| {
+        // Keep full-history last dates for return hints, but only send recent timestamps
+        // for day grouping. The browser knows local midnight and daylight-saving rules.
+        let guided = |kind| {
             self.history
                 .iter()
-                .filter(|r| {
+                .filter(move |r| {
                     r.kind == kind
                         && r.utc_ms <= now as i64
                         && r.completed
@@ -962,11 +964,29 @@ impl Engine {
                         && r.compromised.is_none()
                 })
                 .map(|r| r.utc_ms)
-                .max()
         };
-        view(
-            json!({"lastGuided":{"recognition":last_guided(Kind::Recognition),"copying":last_guided(Kind::Copying)},"recall":progress::delayed_recall(&self.history,now as i64),"graphs":data.graphs,"characters":chars,"history":self.history.iter().rev().take(if range==progress::Range::All{usize::MAX}else if range==progress::Range::Hundred{100}else{30}).map(|r|json!({"kind":format!("{:?}",r.kind),"details":progress::history_detail(r)})).collect::<Vec<_>>()}),
-        )
+        let recent = |kind| {
+            let cutoff = (now as i64).saturating_sub(29 * 86_400_000);
+            guided(kind).filter(|&at| at >= cutoff).collect::<Vec<_>>()
+        };
+        let limit = match range {
+            progress::Range::All => usize::MAX,
+            progress::Range::Hundred => 100,
+            progress::Range::Thirty => 30,
+        };
+        let history: Vec<_> = self
+            .history
+            .iter()
+            .rev()
+            .take(limit)
+            .map(|r| json!({"kind":format!("{:?}",r.kind),"details":progress::history_detail(r)}))
+            .collect();
+        view(json!({
+            "lastGuided": {"recognition": guided(Kind::Recognition).max(), "copying": guided(Kind::Copying).max()},
+            "recentGuided": {"recognition": recent(Kind::Recognition), "copying": recent(Kind::Copying)},
+            "recall": progress::delayed_recall(&self.history, now as i64),
+            "graphs": data.graphs, "characters": chars, "history": history
+        }))
     }
 }
 impl Default for Engine {
