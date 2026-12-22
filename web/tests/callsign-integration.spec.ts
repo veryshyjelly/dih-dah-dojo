@@ -139,3 +139,21 @@ test('signal environments stop every layer and restore a clean audio graph', asy
   ).toBe(0);
   await page.evaluate(() => (window as any).environmentProbe.service.close());
 });
+
+test('the studio defers radio code and offers a reload if it is unavailable', async ({ page }) => {
+  let requested = false;
+  await page.route('**/src/CallsignPractice.tsx*', (route) => {
+    requested = true;
+    return route.abort();
+  });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  expect(requested).toBe(false);
+  await page.goto('/callsigns');
+  await expect(
+    page.getByRole('heading', { name: 'Callsign training could not be opened.' }),
+  ).toBeVisible();
+  await page.unroute('**/src/CallsignPractice.tsx*');
+  await page.getByRole('button', { name: 'Reload page' }).click();
+  await expect(page.getByRole('region', { name: 'Callsign training' })).toBeVisible();
+});

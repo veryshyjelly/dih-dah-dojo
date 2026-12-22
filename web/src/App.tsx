@@ -2,7 +2,6 @@ import { DailyPlan } from './DailyPlan';
 import type { Goal } from './curriculum';
 import { Home } from './Home';
 import { BackupControls } from './BackupControls';
-import { CallsignPractice } from './CallsignPractice';
 import { CallsignProgress } from './CallsignProgress';
 import { ProsignPractice } from './ProsignPractice';
 import { ProsignProgress } from './ProsignProgress';
@@ -63,20 +62,28 @@ import {
   type Graph,
   type CharacterEstimate,
 } from './types';
+function unavailable(activity: string) {
+  return {
+    default: () => (
+      <section className="page" role="alert">
+        <h1>{activity} could not be opened.</h1>
+        <p>Your saved activity is still intact. Reload the page to retry.</p>
+        <button className="button" onClick={() => location.reload()}>
+          Reload page
+        </button>
+      </section>
+    ),
+  };
+}
 const MessagePractice = lazy(() =>
   import('./MessagePractice')
     .then((module) => ({ default: module.MessagePractice }))
-    .catch(() => ({
-      default: () => (
-        <section className="page" role="alert">
-          <h1>Connected listening could not be opened.</h1>
-          <p>Your saved activity is still intact. Reload the page to retry.</p>
-          <button className="button" onClick={() => location.reload()}>
-            Reload page
-          </button>
-        </section>
-      ),
-    })),
+    .catch(() => unavailable('Connected listening')),
+);
+const CallsignPractice = lazy(() =>
+  import('./CallsignPractice')
+    .then((module) => ({ default: module.CallsignPractice }))
+    .catch(() => unavailable('Callsign training')),
 );
 const empty: Snapshot = {
   policy: 'cw-policy-v1.3',
@@ -1078,17 +1085,25 @@ export default function App() {
               />
             )}
             {route === 'callsigns' && (
-              <CallsignPractice
-                initialQso={new URLSearchParams(query).get('path') === 'qso'}
-                key={`callsigns-${user?.id || 'guest'}-${query}`}
-                engine={engine}
-                owner={user?.id || 'guest'}
-                snapshot={snapshot}
-                input={profile}
-                reviewItems={callsignReview(query)}
-                onProgress={() => void navigate('progress', '?mode=callsigns')}
-                onSignin={() => setSignin(true)}
-              />
+              <Suspense
+                fallback={
+                  <section className="page" aria-busy="true">
+                    <p role="status">Opening callsign training…</p>
+                  </section>
+                }
+              >
+                <CallsignPractice
+                  initialQso={new URLSearchParams(query).get('path') === 'qso'}
+                  key={`callsigns-${user?.id || 'guest'}-${query}`}
+                  engine={engine}
+                  owner={user?.id || 'guest'}
+                  snapshot={snapshot}
+                  input={profile}
+                  reviewItems={callsignReview(query)}
+                  onProgress={() => void navigate('progress', '?mode=callsigns')}
+                  onSignin={() => setSignin(true)}
+                />
+              </Suspense>
             )}
             {route === 'prosigns' && (
               <ProsignPractice
