@@ -1,3 +1,4 @@
+import { StoryListening } from './StoryListening';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
@@ -86,6 +87,12 @@ const steps = [
     label: 'Recall unaided',
     prompt: 'Keep the meaning of a longer message in mind. Type just the detail, without choices.',
   },
+  {
+    stage: 'message',
+    task: 'listen',
+    label: 'Follow a story',
+    prompt: 'Listen to a whole scene, then answer two questions about it.',
+  },
 ] as const;
 const tasks: { id: MessageTask; title: string; description: string; icon: typeof Ear }[] = [
   {
@@ -138,6 +145,7 @@ function SavedMessagePractice({
   const [task, setTask] = useState<MessageTask>(initialHeadCopy ? 'listen' : 'detail');
   const [level, setLevel] = useState(initialHeadCopy ? 0 : -1);
   const step = steps[level];
+  const story = level === 3;
   function selectLevel(n: number) {
     setLevel(n);
     setStage(steps[n].stage);
@@ -685,7 +693,7 @@ function SavedMessagePractice({
   }, [engine, owner, reload]);
 
   useEffect(() => {
-    if (!catalog) return;
+    if (!catalog || story) return;
     const token = ++previewGeneration.current;
     setPreviewLoading(true);
     setPreviewError('');
@@ -710,7 +718,7 @@ function SavedMessagePractice({
       clearTimeout(timer);
       previewGeneration.current++;
     };
-  }, [engine, catalog, stage, task, family, repertoire, c, e]);
+  }, [engine, catalog, stage, task, family, repertoire, c, e, story]);
 
   const selectedTask = tasks.find((value) => value.id === task)!;
   const disabled = busy || playing || trial?.phase === 'paused';
@@ -915,32 +923,36 @@ function SavedMessagePractice({
                         }
                       />
                     </label>
-                    <label>
-                      Examples in this round
-                      <select
-                        value={count}
-                        onChange={(event) => setCount(Number(event.target.value))}
-                      >
-                        {[5, 10, 20].map((n) => (
-                          <option key={n} value={n}>
-                            {n} examples
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      Topic
-                      <select
-                        value={family}
-                        onChange={(event) => setFamily(event.target.value as MessageFamily)}
-                      >
-                        {catalog.families.map((value) => (
-                          <option key={value.id} value={value.id}>
-                            {value.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                    {!story && (
+                      <>
+                        <label>
+                          Examples in this round
+                          <select
+                            value={count}
+                            onChange={(event) => setCount(Number(event.target.value))}
+                          >
+                            {[5, 10, 20].map((n) => (
+                              <option key={n} value={n}>
+                                {n} examples
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label>
+                          Topic
+                          <select
+                            value={family}
+                            onChange={(event) => setFamily(event.target.value as MessageFamily)}
+                          >
+                            {catalog.families.map((value) => (
+                              <option key={value.id} value={value.id}>
+                                {value.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </>
+                    )}
                   </div>
                   <div className="message-repertoire">
                     <div>
@@ -976,49 +988,62 @@ function SavedMessagePractice({
                     </div>
                     <p className="message-sounds">{repertoire || 'No sounds introduced yet'}</p>
                   </div>
-                  <div className="message-availability" role="status">
-                    {previewLoading ? (
-                      <p>Checking material for these settings…</p>
-                    ) : previewError ? (
-                      <p>{previewError}</p>
-                    ) : !preview?.items.length ? (
-                      <>
-                        <strong>No material fits these sounds yet.</strong>
-                        <p>
-                          {preview?.reason ||
-                            'Continue sound practice, choose another topic, or explicitly include all sounds for this activity.'}
-                        </p>
-                      </>
-                    ) : (
-                      <p>
-                        <Check size={16} />
-                        Material is ready. Your round uses up to{' '}
-                        {Math.min(count, preview.available)} distinct examples.
-                      </p>
-                    )}
-                  </div>
-                  <div className="message-start-row">
-                    <div>
-                      <strong>{selectedTask.title}</strong>
-                      <small>No timer. The next example waits for you.</small>
-                    </div>
-                    <button
-                      className="button"
-                      disabled={busy || !storeReady || previewLoading || !preview?.items.length}
-                      onClick={() => void begin()}
-                    >
-                      Start connected round <ArrowRight size={18} />
-                    </button>
-                  </div>
-                  {!!reviewItems.length && (
-                    <button
-                      className="message-text-button"
-                      disabled={busy || !storeReady}
-                      onClick={() => void begin(true)}
-                    >
-                      <RotateCcw size={16} />
-                      Review selected material ({reviewItems.length})
-                    </button>
+                  {story ? (
+                    <StoryListening
+                      key={`${repertoire}-${c}-${e}`}
+                      repertoire={repertoire}
+                      c={c}
+                      e={e}
+                      volume={snapshot.volume}
+                      frequency={snapshot.frequency}
+                    />
+                  ) : (
+                    <>
+                      <div className="message-availability" role="status">
+                        {previewLoading ? (
+                          <p>Checking material for these settings…</p>
+                        ) : previewError ? (
+                          <p>{previewError}</p>
+                        ) : !preview?.items.length ? (
+                          <>
+                            <strong>No material fits these sounds yet.</strong>
+                            <p>
+                              {preview?.reason ||
+                                'Continue sound practice, choose another topic, or explicitly include all sounds for this activity.'}
+                            </p>
+                          </>
+                        ) : (
+                          <p>
+                            <Check size={16} />
+                            Material is ready. Your round uses up to{' '}
+                            {Math.min(count, preview.available)} distinct examples.
+                          </p>
+                        )}
+                      </div>
+                      <div className="message-start-row">
+                        <div>
+                          <strong>{selectedTask.title}</strong>
+                          <small>No timer. The next example waits for you.</small>
+                        </div>
+                        <button
+                          className="button"
+                          disabled={busy || !storeReady || previewLoading || !preview?.items.length}
+                          onClick={() => void begin()}
+                        >
+                          Start connected round <ArrowRight size={18} />
+                        </button>
+                      </div>
+                      {!!reviewItems.length && (
+                        <button
+                          className="message-text-button"
+                          disabled={busy || !storeReady}
+                          onClick={() => void begin(true)}
+                        >
+                          <RotateCcw size={16} />
+                          Review selected material ({reviewItems.length})
+                        </button>
+                      )}
+                    </>
                   )}
                 </section>
               </div>

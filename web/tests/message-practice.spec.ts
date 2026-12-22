@@ -353,3 +353,29 @@ test('connected setup, audio, question, feedback and reflection fit both themes 
     fixture.close();
   }
 });
+test('story recall waits for uninterrupted playback and keeps both questions out of progress', async ({
+  page,
+}) => {
+  await fixedSeed(page);
+  await page.goto('/words?mode=messages&path=head');
+  await page.getByRole('button', { name: /Follow a story/ }).click();
+  await expect(page.getByText(/No stories fit/)).toBeVisible();
+  await page.getByRole('button', { name: 'Include all sounds' }).click();
+  for (const label of ['Character WPM', 'Effective WPM'])
+    await page.getByLabel(label, { exact: true }).fill('60');
+  const story = page.getByLabel('Story listening');
+  await story.getByText('Play story').click();
+  await story.getByText('Stop story').click();
+  await expect(story.getByRole('textbox')).toHaveCount(0);
+  await story.getByText('Restart story').click();
+  await expect(story).not.toContainText('BARN');
+  await expect(story.getByRole('textbox')).toHaveCount(2, { timeout: 25000 });
+  await story.getByRole('textbox').first().fill('Rain');
+  await story.getByText('Check meaning').click();
+  await expect(story.getByText('Matched')).toBeVisible();
+  await expect(story.getByText(/Compare with: BARN/)).toBeVisible();
+  await story.getByText('Next story').click();
+  await expect(story.getByRole('textbox')).toHaveCount(0);
+  await expect(story).toContainText('Story 2');
+  expect(await entries(page, 'guest')).toHaveLength(0);
+});
