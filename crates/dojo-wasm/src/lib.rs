@@ -942,8 +942,21 @@ impl Engine {
             let copy=self.state.learner.estimate(c,Context::copying(self.state.profile.copying_c,self.state.profile.copying_e,Material::Groups),now as i64);
             json!({"symbol":c.to_string(),"introduced":self.state.profile.introduced.contains(c),"recognition":estimate(&r),"copying":estimate(&copy),
                 "due":self.state.profile.reviews.get(&c).is_some_and(|r|r.due_ms<=now as i64)})}).collect();
+        let last_guided = |kind| {
+            self.history
+                .iter()
+                .filter(|r| {
+                    r.kind == kind
+                        && r.utc_ms <= now as i64
+                        && r.completed
+                        && !r.manual_override
+                        && r.compromised.is_none()
+                })
+                .map(|r| r.utc_ms)
+                .max()
+        };
         view(
-            json!({"recall":progress::delayed_recall(&self.history,now as i64),"graphs":data.graphs,"characters":chars,"history":self.history.iter().rev().take(if range==progress::Range::All{usize::MAX}else if range==progress::Range::Hundred{100}else{30}).map(|r|json!({"kind":format!("{:?}",r.kind),"details":progress::history_detail(r)})).collect::<Vec<_>>()}),
+            json!({"lastGuided":{"recognition":last_guided(Kind::Recognition),"copying":last_guided(Kind::Copying)},"recall":progress::delayed_recall(&self.history,now as i64),"graphs":data.graphs,"characters":chars,"history":self.history.iter().rev().take(if range==progress::Range::All{usize::MAX}else if range==progress::Range::Hundred{100}else{30}).map(|r|json!({"kind":format!("{:?}",r.kind),"details":progress::history_detail(r)})).collect::<Vec<_>>()}),
         )
     }
 }

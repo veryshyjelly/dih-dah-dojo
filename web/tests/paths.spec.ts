@@ -12,3 +12,15 @@ test('no delayed evidence is reported as missing, not zero accuracy', async ({ p
     fixture.close();
   }
 });
+test('the daily plan opens the selected listening goal', async ({ page }) => {
+  const fixture = await accountFixture(page);
+  try {
+    await page.goto('/practice');
+    const plan = page.getByRole('region', { name: "Today's plan" });
+    await plan.getByLabel('Focus').selectOption('meaning');
+    await plan.getByRole('button', { name: /Hold a phrase/ }).click();
+    await expect(page).toHaveURL(/path=head/);
+  } finally {
+    fixture.close();
+  }
+});

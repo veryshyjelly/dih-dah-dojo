@@ -429,3 +429,33 @@ main .callsign-practice .callsign-text-action {
   cursor: pointer;
   color: var(--ink);
 }
+.daily-plan {
+  margin: 26px 0;
+}
+.plan-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.plan-title h3 {
+  font-size: 24px;
+}
+.plan-title select {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px;
+}
+.daily-plan .eyebrow {
+  display: block;
+  margin-top: 10px;
+  color: var(--theme-accent-text);
+}
+.daily-plan .text-button {
+  margin-top: 15px;
+  text-align: left;
+}

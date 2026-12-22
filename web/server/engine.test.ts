@@ -33,6 +33,10 @@ test('WASM uses injected clocks, native scores and replayable binary checkpoints
   assert.equal(result.attempt, 0);
   assert.equal(result.targets, 1);
   assert.equal(result.source, 'guided');
+  assert.deepEqual(JSON.parse(engine.progress(Date.now(), 30)).lastGuided, {
+    recognition: result.utc,
+    copying: null,
+  });
   const server = new Engine();
   server.bootstrap('KM', Date.now());
   server.begin_session();

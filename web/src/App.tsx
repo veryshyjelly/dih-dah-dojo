@@ -1,3 +1,5 @@
+import { DailyPlan } from './DailyPlan';
+import type { Goal } from './curriculum';
 import { Home } from './Home';
 import { BackupControls } from './BackupControls';
 import { CallsignPractice } from './CallsignPractice';
@@ -226,6 +228,7 @@ export default function App() {
   const [engine] = useState(() => new EngineClient());
   const revision = useRef(0);
   const epoch = useRef('');
+  const [goal, setGoal] = useState<Goal>('fluency');
   const [range, setRange] = useState(30);
   const [training] = useState(() => new Training(engine, saveBlock, endSession));
   const [session, setSession] = useState<TrainingView>(training.view);
@@ -456,6 +459,8 @@ export default function App() {
         return 'Saved as extra practice · newer progress preserved';
       }
       await refresh();
+      if (source === 'guided')
+        setProgress(await engine.json<Progress>('progress', Date.now(), range));
       return source === 'guided' ? 'Synced' : 'Manual practice synced';
     } catch {
       await refresh();
@@ -884,20 +889,23 @@ export default function App() {
                             <i>YOUR NEXT AUTOMATIC PACE</i>
                           </div>
                         </div>
-                        <div className="mode-cards">
-                          <button onClick={() => void start('recognition')}>
-                            <Headphones />
-                            <h3>Recognize a sound</h3>
-                            <p>One character. Your first instinct.</p>
-                            <ArrowUpRight />
-                          </button>
-                          <button onClick={() => void start('copying')}>
-                            <Keyboard />
-                            <h3>Stay with the stream</h3>
-                            <p>Listen, type, miss a little, rejoin.</p>
-                            <ArrowUpRight />
-                          </button>
-                        </div>
+                        {progress && (
+                          <DailyPlan
+                            data={progress}
+                            next={snapshot.nextMode}
+                            goal={goal}
+                            choose={setGoal}
+                            launch={(mode) => void start(mode)}
+                            extend={(goal) =>
+                              goal === 'radio'
+                                ? void navigate('callsigns', '?path=qso')
+                                : void navigate(
+                                    'words',
+                                    goal === 'meaning' ? '?mode=messages&path=head' : '',
+                                  )
+                            }
+                          />
+                        )}
                         {snapshot.checkOffer && (
                           <div className="check-offer">
                             <Target />
@@ -1063,6 +1071,7 @@ export default function App() {
             )}
             {route === 'callsigns' && (
               <CallsignPractice
+                initialQso={new URLSearchParams(query).get('path') === 'qso'}
                 key={`callsigns-${user?.id || 'guest'}-${query}`}
                 engine={engine}
                 owner={user?.id || 'guest'}

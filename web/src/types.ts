@@ -75,6 +75,7 @@ export type Graph = {
   trend: string | null;
 };
 export type Progress = {
+  lastGuided: Record<Snapshot['nextMode'], number | null>;
   recall: {
     day: number;
     reached: number;

@@ -131,6 +131,7 @@ export function CallsignPractice({
   onProgress,
   onSignin,
   reviewItems = [],
+  initialQso = false,
 }: {
   engine: EngineClient;
   owner: string;
@@ -139,10 +140,11 @@ export function CallsignPractice({
   onProgress: () => void;
   onSignin: () => void;
   reviewItems?: string[];
+  initialQso?: boolean;
 }) {
   const [catalog, setCatalog] = useState<CallsignCatalog | null>(null);
   const [family, setFamily] = useState<CallsignFamily>('short');
-  const [mode, setMode] = useState<CallsignMode>('call');
+  const [mode, setMode] = useState<CallsignMode>(initialQso ? 'qso' : 'call');
   const [condition, setCondition] = useState<CallsignCondition>('clean');
   const [c, setC] = useState(Math.max(12, snapshot.copyingC || 20));
   const [e, setE] = useState(Math.min(snapshot.copyingC || 20, snapshot.copyingE || 5));
