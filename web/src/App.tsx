@@ -1,3 +1,4 @@
+import { Home } from './Home';
 import { BackupControls } from './BackupControls';
 import { CallsignPractice } from './CallsignPractice';
 import { CallsignProgress } from './CallsignProgress';
@@ -128,14 +129,6 @@ function callsignReview(query: string): string[] {
   }
 }
 const seed = () => crypto.getRandomValues(new Uint32Array(1))[0];
-function Mark({ small = false }: { small?: boolean }) {
-  return (
-    <span className={`brand-mark ${small ? 'small' : ''}`} aria-hidden="true">
-      <i />
-      <b />
-    </span>
-  );
-}
 function Button({
   children,
   onClick,
@@ -548,6 +541,7 @@ export default function App() {
     if (userRef.current) await loadProfile();
   }
   async function start(mode = 'adaptive', source = 'guided', extra: Record<string, unknown> = {}) {
+    if (route === 'home') window.dispatchEvent(new Event('dojo-navigation'));
     cancelPreview();
     try {
       if (source === 'guided' && !userRef.current) {
@@ -675,10 +669,8 @@ export default function App() {
           onClick={() => void navigate('home')}
           aria-label="Dih Dah Dojo home"
         >
-          <Mark />
-          <span>
-            dih dah<span className="brand-dojo">dojo</span>
-          </span>
+          <img src="/favicon.svg" alt="" width="42" height="37" />
+          <span>Dih Dah Dojo</span>
         </button>
         <nav aria-label="Main navigation">
           {(
@@ -709,7 +701,6 @@ export default function App() {
           ))}
         </nav>
         <div className="header-actions">
-          <ThemeToggle />
           <button
             className="icon-button help-button"
             aria-label="Help"
@@ -718,6 +709,7 @@ export default function App() {
           >
             <HelpCircle size={19} />
           </button>
+          <ThemeToggle />
           {user ? (
             <button
               className="account-button"
@@ -761,19 +753,24 @@ export default function App() {
                 onWords={() => void navigate('words')}
                 onCallsigns={() => void navigate('callsigns')}
                 onProsigns={() => void navigate('prosigns')}
-                user={user}
+                signedIn={!!user}
+                reference={reference}
+                onHelp={() => void openHelp()}
+                onError={notify}
+                dialogOpen={signin || help || lesson}
               />
             )}
             {route === 'practice' && (
               <section className="page">
-                <div className="page-heading">
-                  <span className="eyebrow">YOUR DAILY PRACTICE</span>
+                <div className="page-heading station-heading" data-print="phones">
+                  <span className="eyebrow">01 / Character practice</span>
                   <h1>
-                    A little focus.
-                    <br />
-                    <em>A steadier ear.</em>
+                    Hear each <em>character.</em>
                   </h1>
-                  <p>Pick up where you are. We’ll find the right pace together.</p>
+                  <p>
+                    Listen for one rhythm at a time. Then put the sounds together in a continuous
+                    stream.
+                  </p>
                 </div>
                 <div className="practice-layout">
                   <div className="practice-main">
@@ -902,7 +899,7 @@ export default function App() {
                     )}
                   </div>
                   <aside className="practice-aside">
-                    <span className="eyebrow">A LITTLE AT A TIME</span>
+                    <span className="eyebrow">YOUR ALPHABET</span>
                     <h2>
                       {snapshot.introduced.length}
                       <span> / 42</span>
@@ -1237,7 +1234,7 @@ export default function App() {
       </main>
       <footer className="site-footer">
         <div>
-          <Mark small />
+          <img src="/favicon.svg" alt="" width="29" height="26" />
           <span>A little practice. A little more fluent.</span>
         </div>
         <div>
@@ -1365,236 +1362,6 @@ export default function App() {
         </Modal>
       )}
     </div>
-  );
-}
-function Home({
-  onStart,
-  onTools,
-  onPractice,
-  onWords,
-  onCallsigns,
-  onProsigns,
-  user,
-}: {
-  onStart: () => void;
-  onTools: () => void;
-  onPractice: () => void;
-  onWords: () => void;
-  onCallsigns: () => void;
-  onProsigns: () => void;
-  user: User | null;
-}) {
-  return (
-    <>
-      <section className="hero">
-        <div className="hero-copy">
-          <span className="eyebrow">
-            <span className="tiny-dot" /> A PLACE TO TUNE IN
-          </span>
-          <h1>
-            Small sounds.
-            <br />
-            Endless
-            <br />
-            <em>possibilities.</em>
-          </h1>
-          <p>
-            Morse code, learned by listening.
-            <br />
-            Find your rhythm with thoughtful practice
-            <br className="desktop-break" /> that grows with you.
-          </p>
-          <div className="button-row">
-            <Button onClick={onStart}>
-              {user ? 'Continue your practice' : 'Find your rhythm'} <ArrowRight size={18} />
-            </Button>
-            <button className="text-button" onClick={onTools}>
-              Explore the tools <ArrowUpRight size={15} />
-            </button>
-          </div>
-          <div className="hero-footnote">
-            <Headphones size={15} />
-            <span>Bring your ears. We’ll take it from there.</span>
-          </div>
-        </div>
-        <div className="hero-visual">
-          <div className="visual-label">
-            <span>THE ART OF PAYING ATTENTION</span>
-            <span>01 — ∞</span>
-          </div>
-          <div className="sound-card">
-            <div className="sound-card-top">
-              <span>
-                <i /> THE LISTENING ROOM
-              </span>
-              <Volume2 size={17} />
-            </div>
-            <div className="sound-orbit">
-              <span className="orbit-ring ring-one" />
-              <span className="orbit-ring ring-two" />
-              <span className="orbit-ring ring-three" />
-              <div className="sound-core">
-                <Mark />
-              </div>
-              <span className="orbit-node node-one" />
-              <span className="orbit-node node-two" />
-            </div>
-            <div className="hero-wave" aria-hidden="true">
-              {Array.from({ length: 49 }, (_, i) => (
-                <i
-                  key={i}
-                  style={{
-                    height: `${8 + Math.abs(Math.sin(i * 0.47)) * Math.sin((i / 48) * Math.PI) * 40}px`,
-                  }}
-                />
-              ))}
-            </div>
-            <div className="sound-card-bottom">
-              <div>
-                <small>ONE SOUND AT A TIME</small>
-                <strong>
-                  A little signal.
-                  <br />A new connection.
-                </strong>
-              </div>
-              <button className="round-play" onClick={onStart} aria-label="Try the listening room">
-                <Play size={24} fill="currentColor" />
-              </button>
-            </div>
-          </div>
-          <div className="visual-caption">
-            <span>LISTEN → RECOGNIZE → GROW</span>
-            <span>600 Hz / GOOD COMPANY</span>
-          </div>
-          <div className="floating-note">
-            <span>LESS COUNTING.</span>
-            <strong>More listening.</strong>
-            <svg viewBox="0 0 100 24" aria-hidden="true">
-              <path d="M2 17 Q26 3 49 14 T98 8" fill="none" stroke="currentColor" strokeWidth="2" />
-            </svg>
-          </div>
-        </div>
-      </section>
-      <section className="intro-strip">
-        <div>
-          <strong>42</strong>
-          <span>
-            little patterns.
-            <br />a whole new language.
-          </span>
-        </div>
-        <div>
-          <strong>
-            10<small>min</small>
-          </strong>
-          <span>
-            a little room
-            <br />
-            in your everyday.
-          </span>
-        </div>
-        <div>
-          <Mark />
-          <span>
-            your pace.
-            <br />
-            your own progress.
-          </span>
-        </div>
-        <p>
-          No rushing.
-          <br />
-          Just a good next step.
-        </p>
-      </section>
-      <section className="home-section">
-        <div className="section-title">
-          <div>
-            <span className="eyebrow">MAKE YOURSELF AT HOME</span>
-            <h2>
-              There’s a way in
-              <br />
-              for every curious ear.
-            </h2>
-          </div>
-          <p>
-            Start from scratch. Pick it back up.
-            <br />
-            Or just play with a little sound.
-          </p>
-        </div>
-        <div className="feature-grid">
-          <button className="feature-card lime" onClick={onPractice}>
-            <span className="card-number">01 / PRACTICE</span>
-            <Headphones className="feature-icon" />
-            <h3>
-              Find your
-              <br />
-              listening rhythm.
-            </h3>
-            <p>A thoughtful mix of recognition, copying and review that follows your progress.</p>
-            <span className="feature-link">
-              Enter the studio <ArrowUpRight size={18} />
-            </span>
-          </button>
-          <button className="feature-card cream" onClick={onWords}>
-            <span className="card-number">02 / WORDS &amp; PHRASES</span>
-            <BookOpen className="feature-icon" />
-            <h3>
-              Find your
-              <br />
-              word rhythm.
-            </h3>
-            <p>Hear a whole word, then follow short phrases and recover a message's meaning.</p>
-            <span className="feature-link">
-              Train with words <ArrowUpRight size={18} />
-            </span>
-          </button>
-          <button className="feature-card sage" onClick={onProsigns}>
-            <span className="card-number">03 / PROSIGN TRAINING</span>
-            <Signal className="feature-icon" />
-            <h3>
-              A joined sound.
-              <br />A clear intention.
-            </h3>
-            <p>
-              Hear the signals that shape a conversation, from a brief wait to a final sign-off.
-            </p>
-            <span className="feature-link">
-              Discover prosigns <ArrowUpRight size={18} />
-            </span>
-          </button>
-          <button className="feature-card cream" onClick={onCallsigns}>
-            <span className="card-number">04 / CALLSIGN TRAINING</span>
-            <Radio className="feature-icon" />
-            <h3>
-              A whole call.
-              <br />A new connection.
-            </h3>
-            <p>
-              Hear a station's identity, build a complete copy, and find your way into an exchange.
-            </p>
-            <span className="feature-link">
-              Train with callsigns <ArrowUpRight size={18} />
-            </span>
-          </button>
-        </div>
-      </section>
-      <section className="closing-note">
-        <span className="eyebrow">YOU DON’T HAVE TO GET IT ALL AT ONCE.</span>
-        <h2>
-          Just listen for
-          <br />
-          <em>the next sound.</em>
-        </h2>
-        <Button onClick={onStart}>
-          Let’s begin <ArrowRight size={18} />
-        </Button>
-        <span className="closing-dots" aria-hidden="true">
-          • — • &nbsp; — — &nbsp; • • •
-        </span>
-      </section>
-    </>
   );
 }
 function GoogleIcon() {
@@ -2288,14 +2055,12 @@ function Tools({
   }
   return (
     <section className="page tools-page">
-      <div className="page-heading">
-        <span className="eyebrow">THE LISTENING PLAYGROUND</span>
+      <div className="page-heading station-heading" data-print="key">
+        <span className="eyebrow">Practice tools</span>
         <h1>
-          Make a little
-          <br />
-          <em>room for curiosity.</em>
+          Build your <em>own drill.</em>
         </h1>
-        <p>Your words. Your sounds. A few tools to make them your own.</p>
+        <p>Play custom text, mix random groups or try copying at a pace you choose.</p>
       </div>
       <div className="tool-layout">
         <aside className="tool-menu" aria-label="Practice tools">
@@ -2587,6 +2352,13 @@ function RangeField({
     </label>
   );
 }
+function ReviewHint({ data }: { data: Progress }) {
+  const due = data.characters.filter((c) => c.introduced && c.due).length;
+  return due
+    ? `${due} ${due === 1 ? 'sound is' : 'sounds are'} due for review. Recognition mixes review with other sounds.`
+    : 'No reviews due yet. Short sessions on different days build a clearer picture.';
+}
+
 function ProgressPage({
   user,
   data,
@@ -2623,18 +2395,16 @@ function ProgressPage({
   if (!user)
     return (
       <section className="page">
-        <div className="page-heading">
-          <span className="eyebrow">YOUR OWN KIND OF PROGRESS</span>
+        <div className="page-heading station-heading" data-print="landscape">
+          <span className="eyebrow">Character progress</span>
           <h1>
-            Small steps.
-            <br />
-            <em>A longer story.</em>
+            Track your <em>listening.</em>
           </h1>
           <p>
-            Sign in to keep your practice, find recurring patterns, and watch your listening grow.
+            Sign in to see which characters need review and how your copying changes with speed.
           </p>
           <Button onClick={onSignin}>
-            Make a little beginning <ArrowRight size={16} />
+            Sign in to see progress <ArrowRight size={16} />
           </Button>
         </div>
         <div className="empty-illustration">
@@ -2667,14 +2437,12 @@ function ProgressPage({
   }
   return (
     <section className="page progress-page">
-      <div className="page-heading">
-        <span className="eyebrow">A LITTLE MORE THAN YESTERDAY</span>
+      <div className="page-heading station-heading" data-print="landscape">
+        <span className="eyebrow">Character progress</span>
         <h1>
-          Your listening,
-          <br />
-          <em>taking shape.</em>
+          Your listening, <em>over time.</em>
         </h1>
-        <p>Real practice. Specific conditions. A story that belongs to you.</p>
+        <p>{data && <ReviewHint data={data} />}</p>
       </div>
       <div className="progress-toolbar">
         <div className="segmented">
@@ -2993,14 +2761,12 @@ function Settings({
   }
   return (
     <section className="page settings-page">
-      <div className="page-heading">
-        <span className="eyebrow">MAKE YOURSELF COMFORTABLE</span>
+      <div className="page-heading station-heading" data-print="radio">
+        <span className="eyebrow">Settings</span>
         <h1>
-          Your sound.
-          <br />
-          <em>Your little space.</em>
+          Your sound, <em>your data.</em>
         </h1>
-        <p>A few things to help you settle in.</p>
+        <p>Adjust the tone and volume, manage your account or back up your practice.</p>
       </div>
       <div className="settings-grid">
         <article className="settings-card">

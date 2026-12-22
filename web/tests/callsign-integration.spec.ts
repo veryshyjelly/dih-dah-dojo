@@ -16,9 +16,7 @@ test('leaving a pending legacy callsign drill cannot start delayed practice', as
   await page.getByRole('button', { name: 'Try copying', exact: true }).click();
   await page.getByRole('button', { name: 'The studio', exact: true }).click();
   await page.waitForTimeout(650);
-  await expect(
-    page.getByRole('heading', { name: 'Small sounds. Endless possibilities.' }),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Learn Morse by ear.' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Finish practice', exact: true })).toHaveCount(0);
 });
 

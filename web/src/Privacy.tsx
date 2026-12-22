@@ -1,12 +1,10 @@
 export function Privacy() {
   return (
     <section className="page privacy-page">
-      <div className="page-heading">
+      <div className="page-heading station-heading" data-print="landscape">
         <span className="eyebrow">YOUR PRACTICE, YOUR DATA</span>
         <h1>
-          A little clarity.
-          <br />
-          <em>A little peace of mind.</em>
+          Privacy <em>at the dojo.</em>
         </h1>
         <p>Privacy information · updated November 14, 2026</p>
       </div>

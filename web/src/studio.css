@@ -1,0 +1,392 @@
+/* Each station has a print, but the timed listening workspace stays quiet. */
+main :is(.page, .callsign-practice, .prosign-practice, .message-practice):has(.station-heading) {
+  padding-block: clamp(26px, 3vw, 52px) 64px;
+}
+.station-heading[data-print='phones'] {
+  --print: url('/modes/phones.svg');
+}
+.station-heading[data-print='key'] {
+  --print: url('/modes/key.svg');
+}
+.station-heading[data-print='radio'] {
+  --print: url('/modes/radio.svg');
+}
+.station-heading[data-print='book'] {
+  --print: url('/modes/book.svg');
+}
+.station-heading[data-print='landscape'] {
+  --print: var(--art);
+}
+main .station-heading[data-print] {
+  position: relative;
+  display: block;
+  padding: 0 32% 26px 0;
+  margin: 0 0 26px;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.station-heading::after {
+  content: '';
+  position: absolute;
+  right: 4%;
+  top: 0;
+  bottom: 24px;
+  width: 26%;
+  pointer-events: none;
+  background: var(--print) center/contain no-repeat;
+}
+[data-theme='dark'] .station-heading:not([data-print='landscape'])::after {
+  filter: drop-shadow(0 0 1px #fffc);
+}
+.station-heading[data-print='landscape']::after {
+  right: 0;
+  width: 38%;
+  bottom: 0;
+  background-size: cover;
+  background-position: center 30%;
+  mask-image: linear-gradient(to right, transparent, #000 60%);
+}
+main .station-heading[data-print] > .tool-icon,
+main .station-heading .language-title > .tool-icon {
+  display: none;
+}
+main .station-heading[data-print] .eyebrow {
+  font: 650 12px/1.6 var(--font-instrument);
+  color: var(--theme-accent-text);
+  text-transform: uppercase;
+  letter-spacing: 0.125em;
+  margin: 0;
+  padding: 0;
+}
+main .station-heading .eyebrow > svg {
+  display: none;
+}
+main .station-heading[data-print] h1 {
+  font: 770 clamp(38px, 4.2vw, 64px)/1.05 var(--display);
+  letter-spacing: -0.06em;
+  max-width: none;
+  margin: 14px 0;
+}
+main .station-heading[data-print] h1 em {
+  font-style: normal;
+  color: var(--action);
+}
+main .station-heading[data-print] :is(p:not(.eyebrow), .word-intro, .story-intro) {
+  font: 450 clamp(16px, 1.3vw, 19px)/1.5 var(--display);
+  margin: 0;
+  max-width: 56ch;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+main .station-heading[data-print] .language-save-status {
+  display: inline-flex;
+  margin: 12px 0 0;
+  font-size: 12px;
+}
+main .station-heading > .button {
+  margin-top: 22px;
+}
+/* Use the same control language across eager and lazy-loaded screens. */
+main :is(.segmented, .tool-menu) button,
+main .button,
+.modal :is(.button, .text-button, .provider) {
+  font-family: var(--display);
+  font-size: 15px;
+  font-weight: 660;
+  line-height: 1.35;
+}
+main .button,
+.modal .button {
+  border-radius: 11px;
+  min-height: 44px;
+}
+main
+  :is(
+    .continue-card,
+    .welcome-card,
+    .onboarding,
+    .tool-panel,
+    .summary-page,
+    .prosign-signin,
+    .callsign-signin
+  )
+  .button:not(.secondary),
+.first-lesson .button {
+  background: var(--action);
+  color: var(--on-action);
+  border-color: transparent;
+}
+main
+  :is(
+    .continue-card,
+    .welcome-card,
+    .onboarding,
+    .tool-panel,
+    .summary-page,
+    .prosign-signin,
+    .callsign-signin
+  )
+  .button:not(.secondary):hover:not(:disabled),
+.first-lesson .button:hover:enabled {
+  filter: brightness(0.93);
+}
+main .segmented button {
+  min-height: 38px;
+  padding-inline: 16px;
+}
+main .segmented button:is(.selected, [aria-pressed='true']) {
+  background: var(--ink);
+  color: var(--page-background);
+}
+:is(.modal, .help-guide) :is(h2, h3),
+main :is(.page, .prosign-practice, .callsign-practice, .message-practice) :is(h2, h3) {
+  font-family: var(--display);
+  letter-spacing: -0.035em;
+  font-weight: 730;
+}
+main .callsign-reference-card h3 {
+  font-family: var(--font-literal);
+  letter-spacing: 0.04em;
+}
+main :is(.callsign-signin, .prosign-signin, .message-signin, .progress-signin) {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  margin: 0 0 26px;
+  padding: 18px 24px;
+  border-radius: 14px;
+  gap: 20px;
+  align-items: center;
+}
+main :is(.callsign-signin, .prosign-signin, .message-signin, .progress-signin) h2 {
+  font-size: 20px;
+  margin: 0 0 4px;
+}
+main :is(.callsign-signin, .prosign-signin, .message-signin, .progress-signin) :is(p, small) {
+  font: 460 15px/1.5 var(--display);
+  margin: 0;
+  color: var(--muted);
+  max-width: 68ch;
+}
+.library-jump {
+  font-weight: 700;
+  color: var(--theme-accent-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 0;
+}
+main :is(.callsign-reference, .prosign-library):focus-visible {
+  outline: 2px solid var(--theme-focus-ring);
+  outline-offset: 6px;
+  scroll-margin-block: 24px;
+}
+main
+  :is(
+    .callsign-reference,
+    .prosign-library,
+    .practice-aside,
+    .mode-cards,
+    .continue-card,
+    .onboarding,
+    .tool-panel,
+    .settings-card,
+    .summary-page
+  )
+  p,
+.modal p,
+.help-guide :is(p, li, summary) {
+  font: 450 16px/1.55 var(--display);
+}
+main .privacy-page .settings-card p {
+  max-width: 65ch;
+  font-size: 17px;
+}
+main :is(.mode-cards, .settings-card, .tool-heading) h3 {
+  font-size: 19px;
+}
+main
+  :is(.prosign-setup-layout, .callsign-setup-layout, .message-setup-layout, .word-workspace)
+  :where(button, select, label) {
+  font-family: var(--display);
+}
+main .summary-page > p {
+  margin: 14px 0;
+}
+.modal.first-lesson .lesson-cards button.heard {
+  border-color: var(--action);
+  background: var(--cream);
+}
+.modal.first-lesson .lesson-cards :is(span, svg) {
+  color: var(--ink);
+}
+.modal.first-lesson .text-button {
+  margin-top: 16px;
+  display: flex;
+}
+.modal.first-lesson .lesson-cards strong {
+  font: 650 44px var(--font-literal);
+}
+.response-keyboard > div:only-child button {
+  width: min(32vw, 128px);
+  min-height: 60px;
+  font-size: 22px;
+}
+@media (max-width: 760px) {
+  main .station-heading[data-print] {
+    padding: 0 0 20px;
+    margin-bottom: 20px;
+  }
+  .station-heading::after {
+    width: 83px;
+    height: 58px;
+    top: -4px;
+    right: 0;
+  }
+  .station-heading[data-print='landscape']::after {
+    display: none;
+  }
+  main .station-heading[data-print] .eyebrow {
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    max-width: calc(100% - 85px);
+    min-height: 32px;
+  }
+  main .station-heading[data-print] h1 {
+    font-size: clamp(32px, 7.8vw, 44px);
+    margin: 16px 0 12px;
+    text-wrap: balance;
+  }
+  main .station-heading[data-print] :is(p:not(.eyebrow), .word-intro, .story-intro) {
+    font-size: 15px;
+  }
+  main :is(.callsign-signin, .prosign-signin, .message-signin, .progress-signin) {
+    padding: 16px;
+    gap: 12px;
+  }
+  main :is(.callsign-signin, .prosign-signin, .message-signin, .progress-signin) :is(p, small) {
+    font-size: 14px;
+  }
+  main :is(.segmented, .tool-menu) button {
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+  main .segmented {
+    max-width: 100%;
+  }
+  main .segmented button svg {
+    flex-shrink: 0;
+  }
+  main .button,
+  .modal .button {
+    font-size: 14px;
+    padding: 12px 14px;
+    gap: 8px;
+  }
+  main :is(.settings-card, .mode-cards, .tool-panel, .summary-page) p,
+  .modal p {
+    font-size: 15px;
+  }
+}
+@media (max-width: 420px) {
+  main .segmented button {
+    padding-inline: 6px;
+    font-size: 12px;
+    gap: 4px;
+  }
+}
+/* Small screens should wrap instructions instead of shrinking them to fit. */
+main
+  :is(
+    .tool-panel,
+    .settings-card,
+    .profile-toggle,
+    .language-data-settings,
+    .tool-bottom-note,
+    .data-danger
+  )
+  :is(.field-label, .slider-field, .fine-print, small, label, .field-note span),
+main .profile-toggle > span,
+main .tool-bottom-note p,
+main
+  :is(
+    .prosign-setup-layout,
+    .callsign-setup-layout,
+    .message-setup-layout,
+    .word-workspace,
+    .prosign-library,
+    .callsign-reference
+  )
+  :is(label, small, p, button small),
+main
+  :is(
+    .prosign-text-button,
+    .callsign-text-action,
+    .word-letter-actions button,
+    .message-field-grid label,
+    .callsign-small-note,
+    .word-launch-pace,
+    .message-footer p,
+    .message-availability p,
+    .story-pace label,
+    .prosign-reference-footer a,
+    .callsign-page-footer span,
+    .prosign-page-footer small,
+    .word-launch-copy p
+  ),
+main .progress-signin .btn {
+  font-family: var(--display);
+  font-size: 14px;
+  line-height: 1.45;
+}
+main :is(.callsign-mode-card, .prosign-mode-card) strong,
+main .word-letter-picker button {
+  font-size: 15px;
+}
+main :is(.callsign-mode-card, .prosign-mode-card) small {
+  font-size: 13px;
+}
+main
+  :is(
+    .slider-field,
+    .word-letter-actions,
+    .callsign-reference-actions,
+    .prosign-reference-actions
+  ) {
+  flex-wrap: wrap;
+}
+main :is(.tool-panel, .settings-card) .slider-field input[type='range'] {
+  min-width: 0;
+}
+main .station-heading[data-print] .language-title-copy .eyebrow {
+  font-size: 12px;
+}
+main :is(.prosign-practice, .callsign-practice, .message-practice) .station-heading {
+  width: 100%;
+  max-width: none;
+}
+@media (max-width: 760px) {
+  .station-heading:not([data-print='landscape'])::after {
+    height: 46px;
+    top: -6px;
+  }
+  main .station-heading[data-print] .eyebrow {
+    min-height: 36px;
+  }
+  main :is(.tool-panel, .settings-card) :is(.field-label, .fine-print, .field-note span, small),
+  main .profile-toggle > span {
+    font-size: 13px;
+  }
+}
+main
+  .language-practice
+  :is(
+    .progress-signin .btn,
+    .word-setup .word-launch-copy p,
+    .word-setup .word-letter-actions button,
+    .word-setup .word-letter-picker button
+  ),
+main .page :is(.settings-card .fine-print, .tool-panel .fine-print, .language-data-settings p),
+main .prosign-practice .prosign-text-button,
+main .callsign-practice .callsign-text-action {
+  font-size: 13px;
+  line-height: 1.5;
+}

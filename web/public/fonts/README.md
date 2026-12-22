@@ -27,3 +27,12 @@ static cuts in `Static Web Fonts/Monaspace FAMILY/MonaspaceFAMILY-WEIGHT.woff2`.
 The four bundled faces total 1,499,948 bytes.
 Only the existing Neon face is preloaded; CSS requests other roles when used.
 The static accent cuts have explicit weights and no synthetic bold or italic.
+
+## Studio display type
+
+`DM-Sans-5.3.1.woff2` is the unmodified Latin variable normal-weight file from
+[Fontsource DM Sans 5.3.1](https://cdn.jsdelivr.net/npm/@fontsource-variable/dm-sans@5.3.1/files/dm-sans-latin-wght-normal.woff2),
+licensed under [SIL OFL 1.1](DM-Sans-OFL.txt). The shell, home and launchers
+use it for display text, not for literal responses or Morse instrumentation.
+
+SHA-256: `9fea608a947e67020c33cad9a6fe3d60c54119dfb8cff87768a8117a15ed7543`.

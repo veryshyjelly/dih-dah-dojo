@@ -18,7 +18,7 @@
     document.documentElement.style.colorScheme = theme;
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', theme === 'dark' ? '#101b19' : '#f7f8f2');
+      ?.setAttribute('content', theme === 'dark' ? '#1b1d1c' : '#f8f6ee');
     window.dispatchEvent(new Event('dojo-theme-change'));
   };
   window.dojoTheme = {

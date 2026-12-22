@@ -689,25 +689,23 @@ function SavedMessagePractice({
     <section className="message-practice" aria-label="Phrases and messages practice">
       {!active && !done && (
         <>
-          <header className="message-page-heading">
+          <header className="message-page-heading station-heading" data-print="book">
             <span className="eyebrow">
-              <MessageCircle size={17} /> WORDS, CONNECTED
+              <MessageCircle size={17} /> 02 / Phrases & messages
             </span>
             <h1>
-              A small thought.
-              <br />
-              <em>A little more meaning.</em>
+              Listen for <em>meaning.</em>
             </h1>
             <p>
-              Let familiar sounds become a phrase. Keep listening, then discover what stayed with
-              you.
+              Follow a short phrase or message. Recall a detail, copy the words or listen without
+              typing.
             </p>
           </header>
           {owner === 'guest' && (
             <aside className="message-signin" aria-label="Save connected practice with an account">
               <Cloud size={24} />
               <div>
-                <h2>Keep these moments with you.</h2>
+                <h2>Save your listening history.</h2>
                 <p>
                   Sign in to sync across devices. Guest activity stays in this browser and isn’t
                   automatically added to an account.

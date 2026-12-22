@@ -677,18 +677,16 @@ export function CallsignPractice({
     <section className="callsign-practice" aria-label="Callsign training">
       {!activeRound && !done && (
         <>
-          <div className="callsign-page-heading">
+          <div className="callsign-page-heading station-heading" data-print="radio">
             <span className="eyebrow">
-              <Radio size={17} /> EVERY STATION HAS A SOUND
+              <Radio size={17} /> 04 / Callsigns
             </span>
             <h1>
-              Catch the call.
-              <br />
-              <em>Stay with the signal.</em>
+              Catch the <em>whole call.</em>
             </h1>
             <p>
-              A few letters. A number. A station on the other side.
-              <br className="callsign-wide-break" /> Learn to hear the whole identity.
+              Listen for the prefix, number and suffix. Once you can copy the whole call, try an
+              exchange.
             </p>
           </div>
           {owner === 'guest' && (
@@ -701,10 +699,15 @@ export function CallsignPractice({
                 <Cloud size={25} />
               </span>
               <div>
-                <h2>Your next call travels with you.</h2>
+                <h2>Try a sample call.</h2>
                 <p>
-                  Sign in to start callsign rounds and keep your progress across devices. You can
-                  explore the format library below.
+                  <button
+                    className="library-jump"
+                    onClick={() => document.getElementById('callsign-reference')?.focus()}
+                  >
+                    Open the format library ↓
+                  </button>{' '}
+                  to listen for free. Sign in for rounds and progress.
                 </p>
               </div>
               <button className="button" onClick={onSignin}>
@@ -954,7 +957,12 @@ export function CallsignPractice({
               </div>
             </aside>
           </div>
-          <section className="callsign-reference" aria-labelledby="callsign-library-heading">
+          <section
+            id="callsign-reference"
+            tabIndex={-1}
+            className="callsign-reference"
+            aria-labelledby="callsign-library-heading"
+          >
             <div className="callsign-reference-heading">
               <span className="callsign-icon">
                 <BookOpen size={25} />

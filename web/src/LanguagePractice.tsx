@@ -425,21 +425,20 @@ export function LanguagePractice({
     <section
       className={`language-practice ${kind === 'story' ? 'story-mode' : 'word-mode'} ${kind === 'word' && phase === 'setup' ? 'word-setup' : ''} ${kind === 'story' && !story ? 'story-library-page' : ''} ${phase !== 'setup' && (kind === 'word' ? words.length > 0 : !!story) ? 'language-session' : ''}`}
     >
-      <div className="language-heading">
+      <div
+        className={`language-heading${(kind === 'word' ? phase === 'setup' : !story) ? ' station-heading' : ''}`}
+        data-print="book"
+      >
         <div className="language-title">
           <span className="tool-icon" aria-hidden="true">
             {kind === 'word' ? <BookOpen size={25} /> : <Headphones size={25} />}
           </span>
           <div className="language-title-copy">
-            <p className="eyebrow">
-              {kind === 'word' ? 'YOUR WORD PRACTICE' : 'THE STORY ARCHIVE'}
-            </p>
+            <p className="eyebrow">{kind === 'word' ? '02 / Words' : 'THE STORY ARCHIVE'}</p>
             <h1>
               {kind === 'word' && phase === 'setup' ? (
                 <>
-                  Find your
-                  <br />
-                  <em>word rhythm.</em>
+                  Hear the <em>whole word.</em>
                 </>
               ) : kind === 'story' && !story ? (
                 <>
@@ -455,7 +454,8 @@ export function LanguagePractice({
             </h1>
             {kind === 'word' && phase === 'setup' && (
               <p className="word-intro">
-                Listen, answer, and take the next word when you’re ready.
+                Start with short words made from familiar letters. Type what you hear before you
+                replay.
               </p>
             )}
             {kind === 'story' && !story && (

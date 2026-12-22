@@ -1,33 +1,51 @@
-/* The light palette stays in style.css; these semantic colors cover dark surfaces. */
+:root {
+  --page-background: #f8f6ee;
+  --theme-soft-background: var(--sage);
+  --theme-card-background: var(--surface);
+  --theme-lime-background: var(--lime);
+  --theme-warm-background: var(--cream);
+  --theme-well-background: #f6f3e9;
+  --ink: #20211e;
+  --muted: #56564f;
+  --line: #d5d2c7;
+  --surface: #fffdf6;
+  --green: #252623;
+  --cream: #f2e9d9;
+  --sage: #eeece1;
+  --lime: #f0e9d7;
+  --theme-detail-text: #65645b;
+  --theme-border: #d4d2c6;
+  --theme-accent-text: #b23b23;
+  --theme-primary-hover: #45443d;
+  --theme-selection: #ffd1be;
+  --theme-focus-ring: #b3391b;
+  --sun: #e64122;
+  --action: #cf3519;
+  --on-action: white;
+  --art: url('./art/day.webp');
+}
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --ink: #e5ebdf;
-  --muted: #abb8a6;
-  --green: #bed59d;
-  --line: #34473b;
-  --lime: #2b402a;
-  --cream: #352f24;
-  --sage: #1d3027;
+  --ink: #f8f5e9;
+  --muted: #c2beb4;
+  --green: #efeadd;
+  --line: #464843;
+  --lime: #40372e;
+  --cream: #332d25;
+  --sage: #32342f;
   --red: #ed9b88;
   --amber: #e2bd73;
-  --surface: #16251f;
-  --page-background: #101b19;
-  --theme-detail-text: #a8b7a0;
-  --theme-accent-text: #bad59c;
-  --theme-on-primary: #16241b;
-  --theme-primary-hover: #d2e4b5;
-  --theme-border: #3c5140;
-  --theme-focus-ring: #bed59d;
-  --theme-selection: #415a38;
-  --theme-soft-background: #1d3027;
-  --theme-well-background: #13211c;
-  --theme-card-background: #16251f;
-  --theme-lime-background: #2b402a;
-  --theme-warm-background: #352f24;
+  --surface: #252724;
+  --page-background: #1b1d1c;
+  --theme-detail-text: #c7c2b5;
+  --theme-accent-text: var(--sun);
+  --theme-on-primary: #20211e;
+  --theme-primary-hover: #fffdf2;
+  --theme-border: #514f47;
+  --theme-focus-ring: #ff8c69;
+  --theme-selection: #663328;
+  --theme-well-background: #1f211f;
   --theme-decoration: #77966c;
-  --theme-illustration: #1c2b23;
-  --theme-illustration-ring: #42583a;
-  --theme-illustration-glow: #283d28;
   --theme-success-background: #263c29;
   --theme-success-text: #c0dba9;
   --theme-success-border: #47623c;
@@ -45,14 +63,10 @@
   --chart-secondary: #e2bd73;
   --chart-selected: #edf7d8;
   --chart-grid: #34473b;
-}
-
-.theme-toggle {
-  flex-shrink: 0;
-  border: 1px solid var(--line);
-}
-.theme-toggle:hover {
-  border-color: currentColor;
+  --sun: #ff6746;
+  --action: #ff7353;
+  --on-action: #191914;
+  --art: url('./art/night.webp');
 }
 .site-footer a {
   display: inline-flex;

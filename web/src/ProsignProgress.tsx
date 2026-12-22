@@ -24,19 +24,13 @@ export function ProsignProgress(props: Props) {
   if (props.owner === 'guest')
     return (
       <section className="page prosign-progress prosign-progress-gate">
-        <span className="tool-icon">
-          <Cloud size={26} />
-        </span>
-        <span className="eyebrow">YOUR PROSIGN JOURNEY</span>
-        <h1>
-          Keep every signal
-          <br />
-          <em>with your account.</em>
-        </h1>
-        <p>
-          Sign in to see your prosign results, review missed signals and carry your progress across
-          devices.
-        </p>
+        <div className="station-heading" data-print="key">
+          <span className="eyebrow">Prosign progress</span>
+          <h1>
+            Review your <em>prosigns.</em>
+          </h1>
+          <p>Sign in to see your first attempts and return to the prosigns you missed.</p>
+        </div>
         <button className="button" onClick={props.onSignin}>
           Sign in for prosign progress <ArrowRight size={17} />
         </button>
@@ -82,7 +76,7 @@ function SavedProsignProgress({ engine, owner, onPractice }: Props) {
   const selected = data.all.find((t) => t.id === detail);
   return (
     <section className="page prosign-progress" aria-label="Prosign progress">
-      <div className="prosign-progress-heading">
+      <div className="prosign-progress-heading station-heading" data-print="key">
         <div>
           <span className="eyebrow">YOUR PROSIGN JOURNEY</span>
           <h1>

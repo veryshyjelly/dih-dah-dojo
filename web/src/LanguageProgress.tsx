@@ -191,7 +191,7 @@ function SavedLanguageProgress(props: Props) {
             : 'Word progress'
       }
     >
-      <header className="lp-heading">
+      <header className="lp-heading station-heading" data-print="book">
         <div>
           <span className="eyebrow">
             {kind === 'story'

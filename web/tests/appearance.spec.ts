@@ -38,7 +38,7 @@ test('device theme applies to the first rendered studio and manual choice surviv
   await page.getByRole('button', { name: 'Switch to dark mode' }).click();
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  expect(await page.locator('meta[name="theme-color"]').getAttribute('content')).toBe('#101b19');
+  expect(await page.locator('meta[name="theme-color"]').getAttribute('content')).toBe('#1b1d1c');
 });
 
 test('device changes apply until the learner makes a manual theme choice', async ({ page }) => {

@@ -18,9 +18,7 @@ test('public studio and all 42 reference symbols work while accounts are unavail
     }),
   );
   await page.goto('/');
-  await expect(
-    page.getByRole('heading', { name: 'Small sounds. Endless possibilities.' }),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Learn Morse by ear.' })).toBeVisible();
   await page.getByRole('button', { name: 'Tools', exact: true }).click();
   await page.getByRole('button', { name: 'The sound library' }).click();
   await expect(page.locator('.reference-grid button')).toHaveCount(42);
@@ -58,7 +56,7 @@ test('recognition uses the real Rust worklet, keeps digit responses visible and 
   await page.goto('/settings');
   await page.getByRole('slider', { name: 'Volume', exact: true }).fill('0');
   await page.getByRole('button', { name: 'Dih Dah Dojo home' }).click();
-  await page.getByRole('button', { name: 'Find your rhythm', exact: true }).click();
+  await page.getByRole('button', { name: 'Start practicing', exact: true }).click();
   await expect(page.locator('.response-caption')).toContainText('Type the character', {
     timeout: 15000,
   });
