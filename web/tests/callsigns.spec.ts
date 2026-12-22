@@ -530,3 +530,25 @@ test('each revision starts its local write immediately even while prior synchron
     fixture.close();
   }
 });
+
+test('rotation changes operators between calls, never during replays', async ({ page }) => {
+  const fixture = await accountFixture(page);
+  try {
+    await captureAudio(page);
+    await quickSetup(page);
+    await page.getByLabel(/Rotate operators/).check();
+    await page.getByRole('button', { name: 'Start callsign round' }).click();
+    await page.getByRole('button', { name: /^Play call/ }).click();
+    await page.getByRole('button', { name: /^Replay call/ }).click();
+    await page.getByRole('button', { name: /Reveal · assisted/ }).click();
+    await page.getByRole('button', { name: 'Next call' }).click();
+    await page.getByRole('button', { name: /^Play call/ }).click();
+    await expect(page.getByRole('button', { name: /^Replay call/ })).toBeEnabled();
+    const audio = await page.evaluate(() => (window as any).callsignAudioSpecs);
+    expect(audio[1].frequency).toBe(audio[0].frequency);
+    expect(audio[2].frequency).not.toBe(audio[0].frequency);
+    expect(audio[2].e).toBe(60);
+  } finally {
+    fixture.close();
+  }
+});

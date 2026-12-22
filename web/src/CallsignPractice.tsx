@@ -28,6 +28,7 @@ import {
 import type { EngineClient } from './engine-client';
 import type { Snapshot } from './types';
 import { audio } from './audio';
+import { operator } from './radio';
 import { LanguageStore } from './language-store';
 import type {
   CallsignActivity,
@@ -44,6 +45,7 @@ type Phase = 'ready' | 'respond' | 'feedback' | 'paused';
 type Trial = {
   id: string;
   item: CallsignItem;
+  frequency: number;
   c: number;
   e: number;
   speedMode: 'fixed' | 'adaptive';
@@ -149,6 +151,7 @@ export function CallsignPractice({
   const [c, setC] = useState(Math.max(12, snapshot.copyingC || 20));
   const [e, setE] = useState(Math.min(snapshot.copyingC || 20, snapshot.copyingE || 5));
   const [speedMode, setSpeedMode] = useState<'fixed' | 'adaptive'>('fixed');
+  const [rotate, setRotate] = useState(false);
   const [count, setCount] = useState(10);
   const [round, setRound] = useState<CallsignItem[]>([]);
   const [index, setIndex] = useState(0);
@@ -261,11 +264,17 @@ export function CallsignPractice({
     remember(next, outcome);
     persist(value);
   }
-  function newTrial(item: CallsignItem, pace = roundPace.current.e): Trial {
+  function newTrial(item: CallsignItem, position: number, pace = roundPace.current.e): Trial {
+    const station = operator(
+      rotate && !roundReview.current ? position : 0,
+      snapshot.frequency,
+      roundPace.current.c,
+      pace,
+    );
     return {
       id: crypto.randomUUID(),
       item,
-      c: roundPace.current.c,
+      ...station,
       e: pace,
       speedMode: roundPace.current.speedMode,
       phase: 'ready',
@@ -353,7 +362,7 @@ export function CallsignPractice({
       setIndex(0);
       setDone(false);
       setReferencePlaying(null);
-      updateTrial(newTrial(prepared[0]));
+      updateTrial(newTrial(prepared[0], 0));
     } catch (error) {
       if (current(token)) setMessage(faultText(error));
     } finally {
@@ -377,7 +386,7 @@ export function CallsignPractice({
     setPlaying(true);
     setMessage('');
     audio.volume = snapshot.volume;
-    audio.frequency = snapshot.frequency;
+    audio.frequency = t.frequency;
     try {
       const sound = await audio.play(
         {
@@ -506,11 +515,11 @@ export function CallsignPractice({
       if (first?.eligible && !t.replay && !t.revealed && !t.review && !t.interrupted) {
         const exact =
           first.first_exact && (first.exchange_correct === null || first.exchange_correct);
-        pace = Math.max(3, Math.min(t.c, pace + (exact ? 1 : -1)));
+        pace = Math.max(3, Math.min(roundPace.current.c, pace + (exact ? 1 : -1)));
       }
     }
     setIndex(index + 1);
-    updateTrial(newTrial(round[index + 1], pace));
+    updateTrial(newTrial(round[index + 1], index + 1, pace));
     setMessage('');
   }
   function finish() {
@@ -861,9 +870,25 @@ export function CallsignPractice({
                 </div>
                 <p className="callsign-small-note">
                   {speedMode === 'fixed'
-                    ? 'The same character and effective speed for every call.'
+                    ? rotate
+                      ? 'Effective speed stays fixed as operators change.'
+                      : 'The same character and effective speed for every call.'
                     : `Independent answers adjust effective pace one WPM at a time, between 3 and ${c} WPM. Assisted answers never raise it.`}
                 </p>
+                <label className="station-rotation">
+                  <input
+                    type="checkbox"
+                    checked={rotate}
+                    onChange={(event) => setRotate(event.target.checked)}
+                  />
+                  <span>
+                    <strong>Rotate operators</strong>
+                    <small>
+                      Vary tone by up to 100 Hz and character speed by up to 2 WPM between calls.
+                      Replays keep the same operator. Off for review.
+                    </small>
+                  </span>
+                </label>
                 <details className="callsign-condition-details">
                   <summary>
                     <Layers size={17} /> Signal conditions <span>{conditionLabels[condition]}</span>
@@ -1283,7 +1308,7 @@ export function CallsignPractice({
                 <span>
                   {trial.speedMode === 'adaptive' ? 'Callsign pace adapts' : 'Steady pace'}
                 </span>
-                <span>Timing estimated</span>
+                <span>{trial.frequency} Hz · Timing estimated</span>
               </div>
             </section>
             <aside className="callsign-round-aside">

@@ -27,3 +27,10 @@ The message studio SHALL offer unscored reflection, phrase detail selection and 
 #### Scenario: Unaided detail
 - **WHEN** the learner finishes hearing a message at the third step
 - **THEN** the question accepts a typed detail with no suggested answers and ordinary replay and disclosure rules apply
+
+### Requirement: Operator rotation
+Callsign rounds SHALL allow optional variations in pitch and character speed with stable replays, respecting effective pace and preserving actual timing in existing records. Rotation is disabled during targeted review.
+
+#### Scenario: Change of station
+- **WHEN** a learner advances to the next call with rotation selected
+- **THEN** the next station has a different tone and a character speed no slower than its effective speed and no greater than 60 WPM
