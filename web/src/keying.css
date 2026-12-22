@@ -59,3 +59,48 @@
 .straight-key code {
   font: 16px/1.4 monospace;
 }
+.rhythm-chart {
+  background: var(--theme-soft-background);
+  padding: 16px;
+  border-radius: 10px;
+}
+.rhythm-chart p {
+  margin: 6px 0;
+  font-size: 14px;
+}
+.rhythm-chart code {
+  letter-spacing: 0.18em;
+  font-weight: bold;
+}
+.key-strip {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 60px 1fr;
+  gap: 8px;
+  margin-block: 10px;
+  font: 600 13px var(--font-instrument);
+}
+.key-strip div {
+  display: flex;
+  height: 16px;
+  background: repeating-linear-gradient(to right, transparent 0 9%, var(--line) 9% 10%);
+}
+.key-strip i:nth-child(odd) {
+  background: var(--ink);
+  border-radius: 3px;
+}
+.key-strip + .key-strip i:nth-child(odd) {
+  background: var(--theme-accent-text);
+}
+.rhythm-chart dl div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding-block: 5px;
+  font-size: 13px;
+}
+.rhythm-chart dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}

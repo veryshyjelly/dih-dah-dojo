@@ -1,3 +1,4 @@
+import { Rhythm } from './Rhythm';
 import { useEffect, useRef, useState } from 'react';
 import { decode, maxMarks, speeds, type Mark, type Alphabet } from './keying';
 import './keying.css';
@@ -30,6 +31,7 @@ type Props = {
   onSend?: (text: string) => void;
 };
 export function StraightKey({ alphabet, volume, frequency, disabled = false, onSend }: Props) {
+  const [goal, setGoal] = useState('K');
   const [wpm, setSpeed] = useState(12);
   const [marks, setMarks] = useState<Mark[]>([]);
   const [down, setDown] = useState(false);
@@ -115,6 +117,28 @@ export function StraightKey({ alphabet, volume, frequency, disabled = false, onS
           Dit {Math.round(unit)} ms · Dah {Math.round(3 * unit)} ms
         </small>
       </div>
+      {!onSend && (
+        <>
+          <label>
+            Practice pattern{' '}
+            <select
+              disabled={down}
+              value={goal}
+              onChange={(e) => {
+                setGoal(e.target.value);
+                setMarks([]);
+              }}
+            >
+              {['K', 'M', 'A', 'SOS', 'CQ', 'CQ DE', '73', 'PARIS', 'Free key'].map((choice) => (
+                <option key={choice}>{choice}</option>
+              ))}
+            </select>
+          </label>
+          {goal !== 'Free key' && alphabet.length > 0 && (
+            <Rhythm goal={goal} unit={unit} marks={marks} alphabet={alphabet} />
+          )}
+        </>
+      )}
       <p>
         Hold the key below, or focus it and use Space. Leave one dit between marks, three between
         letters and seven between words.

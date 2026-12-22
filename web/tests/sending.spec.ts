@@ -1,3 +1,4 @@
+import { keyPattern } from './key-fixture';
 import { test, expect } from '@playwright/test';
 test('guest key handles space, focus loss, pointer and speed changes', async ({ page }) => {
   await page.goto('/tools?mode=send');
@@ -22,4 +23,15 @@ test('guest key handles space, focus loss, pointer and speed changes', async ({ 
   await expect(text).toHaveText('T');
   await page.getByRole('button', { name: 'Clear key' }).click();
   await expect(text).toHaveText('—');
+});
+test('target and key use the same scale and compare matched patterns only', async ({ page }) => {
+  await page.goto('/tools?mode=send');
+  await expect(page.locator('.send-lever')).toBeEnabled();
+  await keyPattern(page, '-.-');
+  await expect(page.getByLabel('Decoded Morse')).toHaveText('K');
+  await expect(page.getByText(/Average durations/)).toBeVisible();
+  await page.getByLabel('Practice pattern').selectOption('CQ DE');
+  await keyPattern(page, '-.-. --.-/-.. .');
+  await expect(page.getByLabel('Decoded Morse')).toHaveText('CQ DE');
+  await expect(page.getByText('word gap')).toBeVisible();
 });
