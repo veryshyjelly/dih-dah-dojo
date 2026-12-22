@@ -564,7 +564,7 @@ test('a simulated QSO waits for a reply, retains its RST on repeat and does not 
     await page.getByLabel('Effective WPM', { exact: true }).fill('60');
     await page.getByRole('button', { name: 'Start callsign round' }).click();
     await page.getByRole('button', { name: /^Play call/ }).click();
-    await page.getByRole('button', { name: /^Replay call/ }).waitFor();
+    await expect(page.getByRole('button', { name: /^Replay call/ })).toBeEnabled();
     const getAudio = () => page.evaluate(() => (window as any).callsignAudio as string[]);
     const caller = (await getAudio())[0].split(' ')[3];
     const contact = page.getByRole('region', { name: 'Simulated contact' });
@@ -579,8 +579,9 @@ test('a simulated QSO waits for a reply, retains its RST on repeat and does not 
     const reportInput = contact.getByLabel('RST report');
     await expect(reportInput).toBeVisible();
     const [, reply, answer] = await getAudio();
-    expect(reply).toBe(`${caller} DE M0DDJ K`);
-    expect(answer).toContain(`M0DDJ DE ${caller} UR RST `);
+    const own = caller === 'M0DDJ' ? 'K1XYZ' : 'M0DDJ';
+    expect(reply).toBe(`${caller} DE ${own} K`);
+    expect(answer).toContain(`${own} DE ${caller} UR RST `);
     await contact.getByRole('button', { name: 'Repeat report' }).click();
     await expect(reportInput).toBeEnabled();
     expect((await getAudio())[3]).toEqual(answer);
