@@ -1,3 +1,4 @@
+import { keyPattern } from './key-fixture';
 import { test, expect, type Page } from '@playwright/test';
 import { accountFixture } from './account-fixture';
 
@@ -591,9 +592,19 @@ test('a simulated QSO waits for a reply, retains its RST on repeat and does not 
     await expect(contact.getByRole('status')).toContainText('Correct.');
     await expect(page.locator('.callsign-feedback-labels')).toContainText('Independent · exact');
     await contact.getByRole('button', { name: 'Continue contact' }).click();
-    await contact.getByRole('button', { name: 'NAME? · name' }).click();
+    const before = (await getAudio()).length;
+    await contact.getByRole('button', { name: 'Use straight key' }).click();
+    await keyPattern(page, '.');
+    await contact.getByRole('button', { name: 'Send keyed reply' }).click();
+    await expect(contact).toContainText('Use one of the requests');
+    expect((await getAudio()).length).toBe(before);
+    await contact.getByRole('button', { name: 'Clear key' }).click();
+    await keyPattern(page, '-. .- -- . ..--..');
+    await expect(contact.getByLabel('Decoded Morse')).toHaveText('NAME?');
+    await contact.getByRole('button', { name: 'Send keyed reply' }).click();
     const detail = contact.getByLabel('Station name');
     await expect(detail).toBeEnabled({ timeout: 20000 });
+    expect((await getAudio()).length).toBe(before + 1);
     const response = (await getAudio()).at(-1)!;
     expect(response).toMatch(/^NAME [A-Z]+ UR NAME\? K$/);
     const name = response.split(' ')[1];
@@ -606,10 +617,11 @@ test('a simulated QSO waits for a reply, retains its RST on repeat and does not 
     expect((await getAudio()).slice(-2)).toEqual(['AGN K', response]);
     await detail.fill(name.toLowerCase());
     await detail.press('Enter');
-    await expect(contact.getByRole('status')).toContainText('Correct');
+    await expect(contact.getByText(/^Correct/)).toBeVisible();
     await page.keyboard.press('F5');
     await page.getByRole('button', { name: /I’m ready/ }).click();
     await expect(contact.getByLabel('Station log')).toContainText(name);
+    await contact.getByRole('button', { name: 'Use typed replies' }).click();
     const message = contact.getByLabel('Your CW message');
     await message.fill('name jo');
     await message.press('Enter');

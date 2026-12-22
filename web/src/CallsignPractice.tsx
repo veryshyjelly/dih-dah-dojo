@@ -128,6 +128,7 @@ const percent = (value: number | null) => (value === null ? '—' : `${Math.roun
 const faultText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export function CallsignPractice({
+  alphabet,
   engine,
   owner,
   snapshot,
@@ -144,6 +145,7 @@ export function CallsignPractice({
   onProgress: () => void;
   onSignin: () => void;
   reviewItems?: string[];
+  alphabet: import('./keying').Alphabet;
   initialQso?: boolean;
 }) {
   const [catalog, setCatalog] = useState<CallsignCatalog | null>(null);
@@ -1325,6 +1327,11 @@ export function CallsignPractice({
                       </details>
                       {trial.item.own_call && (
                         <QsoExchange
+                          keyOptions={{
+                            alphabet,
+                            volume: snapshot.volume,
+                            frequency: snapshot.frequency,
+                          }}
                           key={trial.id}
                           caller={trial.item.text}
                           own={trial.item.own_call}

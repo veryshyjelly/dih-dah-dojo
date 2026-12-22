@@ -1,20 +1,26 @@
+import { StraightKey } from './StraightKey';
+import type { Alphabet } from './keying';
 import { useState } from 'react';
 import { radioTurn, requests, topics, type Topic, type Turn } from './radio-contact';
 import { Radio } from 'lucide-react';
 
 type AudioProps = {
+  keyOptions: { alphabet: Alphabet; volume: number; frequency: number };
   caller: string;
   disabled: boolean;
   listen: (text: string, incoming: boolean) => Promise<boolean>;
 };
 // This is a rehearsal after feedback, not a revision of the submitted call.
 export function QsoExchange({
+  keyOptions,
   caller,
   own,
   report,
   disabled,
   listen,
 }: AudioProps & { own: string; report: string }) {
+  const [openingKey, setOpeningKey] = useState(false);
+  const [mismatch, setMismatch] = useState(false);
   const [sent, setSent] = useState(false);
   const [heard, setHeard] = useState(false);
   const [copy, setCopy] = useState('');
@@ -28,7 +34,7 @@ export function QsoExchange({
           {own} ↔ {caller}
         </h3>
         <p>Report received · {report}</p>
-        <Conversation caller={caller} disabled={disabled} listen={listen} />
+        <Conversation keyOptions={keyOptions} caller={caller} disabled={disabled} listen={listen} />
       </section>
     );
   const reply = `${caller} DE ${own} K`;
@@ -59,6 +65,36 @@ export function QsoExchange({
           {heard ? 'Repeat report' : 'Receive report'}
         </button>
       </div>
+      {!sent && (
+        <>
+          <button
+            className="text-button"
+            disabled={disabled}
+            aria-expanded={openingKey}
+            onClick={() => setOpeningKey(!openingKey)}
+          >
+            Key the opening call
+          </button>
+          {openingKey && (
+            <>
+              <p>Send the full line shown above, including the final K.</p>
+              <StraightKey
+                {...keyOptions}
+                disabled={disabled}
+                onSend={(line) => {
+                  setMismatch(line !== reply);
+                  setSent(line === reply);
+                }}
+              />
+              {mismatch && (
+                <p role="alert">
+                  The caller did not recognize the opening. Check the calls and spaces.
+                </p>
+              )}
+            </>
+          )}
+        </>
+      )}
       {heard && (
         <form
           onSubmit={(event) => {
@@ -104,7 +140,9 @@ export function QsoExchange({
   );
 }
 
-function Conversation({ caller, disabled, listen }: AudioProps) {
+function Conversation({ caller, disabled, listen, keyOptions }: AudioProps) {
+  const [manual, setManual] = useState(false);
+  const [turnId, setTurnId] = useState(0);
   const [given, setGiven] = useState<Partial<Record<Topic, string>>>({});
   const [received, setReceived] = useState<Partial<Record<Topic, string>>>({});
   const [last, setLast] = useState<Turn>();
@@ -115,7 +153,7 @@ function Conversation({ caller, disabled, listen }: AudioProps) {
   const locked = disabled || !!playing;
   const detail = last?.detail;
   const pending = detail && !received[detail.topic];
-  async function send(line: string) {
+  async function send(line: string, keyed = false) {
     if (locked || last?.close) return;
     const turn = radioTurn(line, caller, given, last);
     if (!turn) {
@@ -125,12 +163,13 @@ function Conversation({ caller, disabled, listen }: AudioProps) {
     setNotice('');
     setPlaying(`Sending ${turn.outgoing}`);
     try {
-      if (!(await listen(turn.outgoing, false))) return;
+      if (!keyed && !(await listen(turn.outgoing, false))) return;
       setPlaying(`Listening to ${caller}…`);
       if (!(await listen(turn.incoming, true))) return;
       // Only a fully heard turn changes the dialogue. No writes to the scoring store.
       if (turn.given) setGiven({ ...given, [turn.given.topic]: turn.given.value });
       setLast(turn);
+      setTurnId((n) => n + 1);
       setCopy('');
       setInput('');
     } finally {
@@ -223,49 +262,74 @@ function Conversation({ caller, disabled, listen }: AudioProps) {
                 ? `The operator asked for your ${topics[detail.topic]}. Try ${detail.topic} ${{ NAME: 'JO', QTH: 'YORK', WX: 'RAIN', PWR: '5W', ANT: 'LOOP' }[detail.topic]}, or ask another question.`
                 : 'Choose a question or type a short CW message. Both sides play as Morse.'}
             </p>
-            <div className="qso-controls">
-              {requests.map((key) => (
-                <button
-                  key={key}
-                  className="button secondary"
-                  disabled={locked}
-                  onClick={() => void send(key)}
-                >
-                  {key}? · {topics[key]}
-                </button>
-              ))}
-            </div>
-            <form
-              className="qso-controls"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void send(input);
-              }}
+            <button
+              className="text-button"
+              disabled={locked}
+              aria-expanded={manual}
+              onClick={() => setManual(!manual)}
             >
-              <label>
-                Your CW message{' '}
-                <input
+              {manual ? 'Use typed replies' : 'Use straight key'}
+            </button>
+            {manual ? (
+              <>
+                <p>
+                  Key NAME?, QTH?, WX?, PWR?, ANT?, a reply such as NAME JO, AGN or 73. Check the
+                  decoded line before sending.
+                </p>
+                <StraightKey
+                  key={turnId}
+                  {...keyOptions}
                   disabled={locked}
-                  maxLength={24}
-                  placeholder="NAME JO"
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
+                  onSend={(line) => void send(line, true)}
                 />
-              </label>
-              <button className="button" disabled={!input.trim() || locked}>
-                Send
-              </button>
-              <button
-                type="button"
-                className="text-button"
-                disabled={locked}
-                onClick={() => void send('73')}
-              >
-                73 · Sign off
-              </button>
-            </form>
+              </>
+            ) : (
+              <>
+                <div className="qso-controls">
+                  {requests.map((key) => (
+                    <button
+                      key={key}
+                      className="button secondary"
+                      disabled={locked}
+                      onClick={() => void send(key)}
+                    >
+                      {key}? · {topics[key]}
+                    </button>
+                  ))}
+                </div>
+                <form
+                  className="qso-controls"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void send(input);
+                  }}
+                >
+                  <label>
+                    Your CW message{' '}
+                    <input
+                      disabled={locked}
+                      maxLength={24}
+                      placeholder="NAME JO"
+                      autoComplete="off"
+                      spellCheck={false}
+                      value={input}
+                      onChange={(e) => setInput(e.target.value)}
+                    />
+                  </label>
+                  <button className="button" disabled={!input.trim() || locked}>
+                    Send
+                  </button>
+                  <button
+                    type="button"
+                    className="text-button"
+                    disabled={locked}
+                    onClick={() => void send('73')}
+                  >
+                    73 · Sign off
+                  </button>
+                </form>
+              </>
+            )}
             <p>
               Use fictional details. This local simulator accepts the five topics above, one-word
               replies, AGN and 73. Nothing is transmitted or saved from this conversation.

@@ -1130,6 +1130,7 @@ export default function App() {
                 }
               >
                 <CallsignPractice
+                  alphabet={reference}
                   initialQso={new URLSearchParams(query).get('path') === 'qso'}
                   key={`callsigns-${user?.id || 'guest'}-${query}`}
                   engine={engine}
