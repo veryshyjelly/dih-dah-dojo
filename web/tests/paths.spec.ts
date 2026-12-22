@@ -31,6 +31,10 @@ test('a manual contrast offers two introduced touch keys', async ({ page }) => {
   try {
     await page.goto('/practice');
     await page.getByRole('button', { name: 'Touch', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Touch', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await page.getByRole('button', { name: 'Compare K and M' }).click();
     await expect(page.locator('.response-keyboard button')).toHaveText(['K', 'M']);
     await expect(page.getByText(/manual contrast/i).first()).toBeVisible();

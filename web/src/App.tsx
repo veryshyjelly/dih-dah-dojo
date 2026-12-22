@@ -611,14 +611,19 @@ export default function App() {
   }
   async function chooseProfile(next: InputProfile) {
     if (checking || next === profile || training.active || loading || syncingRef.current) return;
-    await training.leave();
-    setProfile(next);
-    profileRef.current = next;
-    setProgress(null);
-    await engine.call('load', new Uint8Array());
-    await refresh();
-    if (userRef.current) await loadProfile();
-    else await loadLocal();
+    setLoading(true);
+    try {
+      await training.leave();
+      setProfile(next);
+      profileRef.current = next;
+      setProgress(null);
+      await engine.call('load', new Uint8Array());
+      await refresh();
+      if (userRef.current) await loadProfile();
+      else await loadLocal();
+    } finally {
+      setLoading(false);
+    }
   }
   async function start(
     mode = 'adaptive',
@@ -894,19 +899,27 @@ export default function App() {
                       <div className="segmented">
                         <button
                           className={profile === 'keyboard' ? 'selected' : ''}
+                          disabled={checking || loading || syncing}
+                          aria-pressed={profile === 'keyboard'}
                           onClick={() => void chooseProfile('keyboard')}
                         >
                           <Keyboard size={15} /> Keyboard
                         </button>
                         <button
                           className={profile === 'touch' ? 'selected' : ''}
+                          disabled={checking || loading || syncing}
+                          aria-pressed={profile === 'touch'}
                           onClick={() => void chooseProfile('touch')}
                         >
                           <Hand size={15} /> Touch
                         </button>
                       </div>
                     </div>
-                    {!user && !local ? (
+                    {checking || loading ? (
+                      <div className="loading-card">
+                        <LoaderCircle className="spin" /> Preparing your studio…
+                      </div>
+                    ) : !user && !local ? (
                       <div className="welcome-card">
                         <span className="eyebrow">FREE LESSON · K &amp; M</span>
                         <h2>Meet your first two sounds.</h2>
@@ -926,10 +939,6 @@ export default function App() {
                         <button className="text-button" onClick={() => setSignin(true)}>
                           Sign in for adaptive practice <ArrowRight size={16} />
                         </button>
-                      </div>
-                    ) : loading ? (
-                      <div className="loading-card">
-                        <LoaderCircle className="spin" /> Preparing your studio…
                       </div>
                     ) : !snapshot.entryComplete ? (
                       <div className="onboarding">
@@ -1304,6 +1313,7 @@ export default function App() {
                     data={progress}
                     snapshot={snapshot}
                     profile={profile}
+                    profileBusy={checking || loading || syncing}
                     onProfile={chooseProfile}
                     range={range}
                     onRange={async (value) => {
@@ -2667,6 +2677,7 @@ function ProgressPage({
   snapshot,
   profile,
   onProfile,
+  profileBusy,
   range,
   onRange,
   onSignin,
@@ -2677,6 +2688,7 @@ function ProgressPage({
   data: Progress | null;
   snapshot: Snapshot;
   profile: InputProfile;
+  profileBusy: boolean;
   onProfile: (profile: InputProfile) => Promise<void>;
   range: number;
   onRange: (value: number) => Promise<void>;
@@ -2750,6 +2762,8 @@ function ProgressPage({
         <div className="segmented">
           <button
             className={profile === 'keyboard' ? 'selected' : ''}
+            disabled={profileBusy}
+            aria-pressed={profile === 'keyboard'}
             onClick={() => void onProfile('keyboard')}
           >
             <Keyboard size={15} />
@@ -2757,6 +2771,8 @@ function ProgressPage({
           </button>
           <button
             className={profile === 'touch' ? 'selected' : ''}
+            disabled={profileBusy}
+            aria-pressed={profile === 'touch'}
             onClick={() => void onProfile('touch')}
           >
             <Hand size={15} />
