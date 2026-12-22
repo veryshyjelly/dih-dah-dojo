@@ -607,3 +607,39 @@ main .callsign-practice .callsign-text-action {
   gap: 8px;
   max-width: 100%;
 }
+.qso-conversation dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 12px 0;
+}
+.qso-conversation dl div {
+  padding: 10px 14px;
+  background: var(--surface);
+  border-radius: 10px;
+}
+.qso-conversation dt {
+  color: var(--muted);
+  font: 500 13px var(--font-instrument);
+}
+.qso-conversation dd {
+  margin: 4px 0 0;
+  font-weight: 600;
+}
+.qso-conversation .qso-controls label {
+  max-width: 100%;
+}
+.qso-conversation .qso-controls input {
+  display: block;
+  width: 12em;
+  max-width: 100%;
+  margin-block: 6px;
+  text-transform: uppercase;
+}
+.qso-conversation .qso-controls {
+  margin-bottom: 18px;
+}
+.qso-conversation .button {
+  white-space: normal;
+  max-width: 100%;
+}

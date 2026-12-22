@@ -80,7 +80,7 @@ const modes: { id: CallsignMode; title: string; note: string; icon: typeof Radio
   {
     id: 'qso',
     title: 'Find the calling station',
-    note: 'Copy CQ, then answer and receive an RST report.',
+    note: 'Copy CQ, exchange a signal report, then talk to the station.',
     icon: Headphones,
   },
   {
@@ -1112,8 +1112,10 @@ export function CallsignPractice({
                     I’m ready <ArrowRight size={17} />
                   </button>
                 </div>
-              ) : (
-                <>
+              ) : null}
+              {/* Keep the completed contact mounted across pauses without exposing active inputs. */}
+              {(trial.phase !== 'paused' || trial.result) && (
+                <div hidden={trial.phase === 'paused'}>
                   <div className="callsign-prompt">
                     <span className="callsign-round-icon">
                       <Radio size={38} strokeWidth={1.25} />
@@ -1346,7 +1348,7 @@ export function CallsignPractice({
                       </div>
                     </div>
                   )}
-                </>
+                </div>
               )}
               <div className="callsign-workspace-strip">
                 <span>

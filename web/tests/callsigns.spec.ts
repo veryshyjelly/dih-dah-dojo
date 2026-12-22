@@ -556,6 +556,7 @@ test('rotation changes operators between calls, never during replays', async ({ 
 test('a simulated QSO waits for a reply, retains its RST on repeat and does not rescore', async ({
   page,
 }) => {
+  test.setTimeout(95000);
   const fixture = await accountFixture(page);
   try {
     await captureAudio(page);
@@ -588,6 +589,34 @@ test('a simulated QSO waits for a reply, retains its RST on repeat and does not 
     await reportInput.fill(answer.split(' ')[5]);
     await reportInput.press('Enter');
     await expect(contact.getByRole('status')).toContainText('Correct.');
+    await expect(page.locator('.callsign-feedback-labels')).toContainText('Independent · exact');
+    await contact.getByRole('button', { name: 'Continue contact' }).click();
+    await contact.getByRole('button', { name: 'NAME? · name' }).click();
+    const detail = contact.getByLabel('Station name');
+    await expect(detail).toBeEnabled({ timeout: 20000 });
+    const response = (await getAudio()).at(-1)!;
+    expect(response).toMatch(/^NAME [A-Z]+ UR NAME\? K$/);
+    const name = response.split(' ')[1];
+    await expect(contact).not.toContainText(response);
+    await detail.fill('ZZ');
+    await detail.press('Enter');
+    await expect(contact.getByRole('status')).toContainText('Not quite');
+    await contact.getByRole('button', { name: /AGN/ }).click();
+    await expect(detail).toBeEnabled({ timeout: 20000 });
+    expect((await getAudio()).slice(-2)).toEqual(['AGN K', response]);
+    await detail.fill(name.toLowerCase());
+    await detail.press('Enter');
+    await expect(contact.getByRole('status')).toContainText('Correct');
+    await page.keyboard.press('F5');
+    await page.getByRole('button', { name: /I’m ready/ }).click();
+    await expect(contact.getByLabel('Station log')).toContainText(name);
+    const message = contact.getByLabel('Your CW message');
+    await message.fill('name jo');
+    await message.press('Enter');
+    await expect(contact).toContainText('R TNX JO K');
+    await contact.getByRole('button', { name: /Sign off/ }).click();
+    await expect(contact.getByRole('status')).toContainText('Contact complete', { timeout: 20000 });
+    expect((await getAudio()).at(-1)).toBe(`73 JO DE ${caller}`);
     await expect(page.locator('.callsign-feedback-labels')).toContainText('Independent · exact');
     expect(await localActivityCount(page)).toBe(1);
     await page.getByRole('button', { name: 'Next call' }).click();
