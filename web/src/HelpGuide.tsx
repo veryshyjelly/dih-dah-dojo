@@ -130,10 +130,23 @@ export function HelpGuide({
               radio exchanges, start with callsigns and prosigns.
             </p>
             <p>
+              <strong>Sending by hand.</strong> Under Tools, choose Sending practice. Hear the
+              target, then hold the straight key or focus it and press Space. Send K as long, short,
+              long with a short gap after each of the first two marks. Compare both strips, clear
+              the tape and repeat. These timings are approximate and stay on this device.
+            </p>
+            <p>
+              <strong>Head copy.</strong> Under Phrases and messages, Follow a story asks two
+              questions after playback. Compare your meaning with the text, even if your wording
+              differs. These stories do not change progress.
+            </p>
+            <p>
               <strong>First contact.</strong> In Callsigns, find the calling station, check the
               report and continue the contact. Ask NAME? or QTH? and listen for the detail before
               the return question. Try NAME JO to reply, AGN to repeat, or 73 to sign off. This
-              scripted practice is unscored.
+              scripted practice is unscored. Choose Use straight key to send a decoded request
+              instead of typing. Adapt signal conditions changes the next caller after two
+              independent successes or one miss; it holds the pace steady.
             </p>
             <p>
               Try unfamiliar material on another day at the same speed. That is a better comparison

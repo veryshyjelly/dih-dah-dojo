@@ -28,9 +28,17 @@ type Props = {
   volume: number;
   frequency: number;
   disabled?: boolean;
+  onExample?: (text: string, speed: number) => void;
   onSend?: (text: string) => void;
 };
-export function StraightKey({ alphabet, volume, frequency, disabled = false, onSend }: Props) {
+export function StraightKey({
+  alphabet,
+  volume,
+  frequency,
+  disabled = false,
+  onExample,
+  onSend,
+}: Props) {
   const [goal, setGoal] = useState('K');
   const [wpm, setSpeed] = useState(12);
   const [marks, setMarks] = useState<Mark[]>([]);
@@ -118,11 +126,11 @@ export function StraightKey({ alphabet, volume, frequency, disabled = false, onS
         </small>
       </div>
       {!onSend && (
-        <>
+        <div className="key-row">
           <label>
             Practice pattern{' '}
             <select
-              disabled={down}
+              disabled={disabled || down}
               value={goal}
               onChange={(e) => {
                 setGoal(e.target.value);
@@ -134,10 +142,17 @@ export function StraightKey({ alphabet, volume, frequency, disabled = false, onS
               ))}
             </select>
           </label>
-          {goal !== 'Free key' && alphabet.length > 0 && (
-            <Rhythm goal={goal} unit={unit} marks={marks} alphabet={alphabet} />
+          {goal !== 'Free key' && onExample && (
+            <button
+              type="button"
+              className="button secondary"
+              disabled={down}
+              onClick={() => onExample(goal, wpm)}
+            >
+              {disabled ? 'Stop target' : 'Hear target'}
+            </button>
           )}
-        </>
+        </div>
       )}
       <p>
         Hold the key below, or focus it and use Space. Leave one dit between marks, three between
@@ -204,6 +219,9 @@ export function StraightKey({ alphabet, volume, frequency, disabled = false, onS
           </button>
         )}
       </div>
+      {!onSend && goal !== 'Free key' && alphabet.length > 0 && (
+        <Rhythm goal={goal} unit={unit} marks={marks} alphabet={alphabet} />
+      )}
       <small role="status">
         {notice ||
           (marks.length >= maxMarks

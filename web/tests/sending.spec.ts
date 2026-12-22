@@ -35,3 +35,34 @@ test('target and key use the same scale and compare matched patterns only', asyn
   await expect(page.getByLabel('Decoded Morse')).toHaveText('CQ DE');
   await expect(page.getByText('word gap')).toBeVisible();
 });
+
+test('hear the ideal pattern at key speed and keep the lever still as feedback arrives', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const original = MessagePort.prototype.postMessage;
+    MessagePort.prototype.postMessage = function (data, options: any) {
+      if (data?.type === 'prepare') (window as any).targetSound = data;
+      original.call(this, data, options);
+    };
+  });
+  await page.setViewportSize({ width: 320, height: 840 });
+  await page.goto('/tools?mode=send');
+  const lever = page.locator('.send-lever');
+  await expect(lever).toBeEnabled();
+  await page.getByLabel('Sending speed').selectOption('8');
+  await page.getByLabel('Practice pattern').selectOption('PARIS');
+  await page.getByRole('button', { name: 'Hear target' }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).targetSound))
+    .toMatchObject({ text: 'PARIS', c: 8, e: 8 });
+  await expect(lever).toBeDisabled();
+  await page.getByRole('button', { name: 'Stop target' }).click();
+  await expect(lever).toBeEnabled();
+  const y = () => lever.evaluate((el) => el.getBoundingClientRect().top + scrollY);
+  const initial = await y();
+  await keyPattern(page, '-.');
+  await expect(page.getByText(/Match the pattern/)).toBeVisible();
+  expect(await y()).toBe(initial);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});

@@ -2192,7 +2192,7 @@ function Tools({
       throw error;
     }
   }
-  async function listen() {
+  async function listen(target?: { text: string; speed: number }) {
     if (listenActive.current) {
       listenGeneration.current++;
       listenActive.current = false;
@@ -2204,13 +2204,13 @@ function Tools({
     listenActive.current = true;
     setPlaying(true);
     try {
-      const value = await content();
+      const value = target?.text ?? (await content());
       if (generation !== listenGeneration.current) return;
       setMaterial(value);
       audio.volume = volume;
       audio.frequency = frequency;
       const sound = await audio.play(
-        { text: value, c, e, rescue: false },
+        { text: value, c: target?.speed ?? c, e: target?.speed ?? e, rescue: false },
         () => generation === listenGeneration.current,
       );
       await sound.finished;
@@ -2258,7 +2258,7 @@ function Tools({
         <h1>
           Build your <em>own drill.</em>
         </h1>
-        <p>Play custom text, mix random groups or try copying at a pace you choose.</p>
+        <p>Send with a straight key, play custom text or copy groups at your own pace.</p>
       </div>
       <div className="tool-layout">
         <aside className="tool-menu" aria-label="Practice tools">
@@ -2292,7 +2292,13 @@ function Tools({
           </div>
           {tool === 'send' ? (
             <Suspense fallback={<p>Opening key…</p>}>
-              <StraightKey alphabet={reference} volume={volume} frequency={frequency} />
+              <StraightKey
+                alphabet={reference}
+                volume={volume}
+                frequency={frequency}
+                disabled={playing}
+                onExample={(text, speed) => void listen({ text, speed })}
+              />
             </Suspense>
           ) : tool === 'reference' ? (
             <>

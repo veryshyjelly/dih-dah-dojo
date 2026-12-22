@@ -14,6 +14,10 @@ The trainer SHALL show the keyed and target timing for a practice prompt. Compar
 - **WHEN** an internal pause splits a character
 - **THEN** show the decoded difference rather than calculating a misleading aligned error
 
+#### Scenario: Listen before sending
+- **WHEN** a learner plays a practice target
+- **THEN** use the selected sending speed for both character and spacing clocks, disable sending until playback ends or is stopped, and display new feedback below the key
+
 ### Requirement: Keyed exchange
 The local conversation SHALL accept decoded CW instead of typed requests or replies on explicit submission. A keyed reply SHALL NOT be replaced with a synthesized outgoing message. Invalid input MUST NOT advance the conversation.
 
