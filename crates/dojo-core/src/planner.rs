@@ -164,6 +164,7 @@ pub fn recognition(
     }
     let mut out = Vec::new();
     let mut last = None;
+    let mut run = 0;
     for _ in 0..20 {
         let bucket = rng.choose(&quotas.map(f64::from)).expect("remaining quota");
         quotas[bucket] -= 1;
@@ -185,18 +186,14 @@ pub fn recognition(
                 _ => &introduced,
             }
         };
-        let mut eligible: Vec<_> = candidates
-            .iter()
-            .copied()
-            .filter(|c| introduced.len() < 2 || Some(*c) != last)
-            .collect();
+        // With a pair, excluding the previous symbol gives away every answer
+        // after the first. Keep the category weights, but cap runs at three.
+        let avoid_last = introduced.len() > 2 || (introduced.len() == 2 && run >= 3);
+        let eligible_symbol = |c: &char| !avoid_last || Some(*c) != last;
+        let mut eligible: Vec<_> = candidates.iter().copied().filter(eligible_symbol).collect();
         let mut selected_category = category;
         if eligible.is_empty() {
-            eligible = introduced
-                .iter()
-                .copied()
-                .filter(|c| Some(*c) != last || introduced.len() < 2)
-                .collect();
+            eligible = introduced.iter().copied().filter(eligible_symbol).collect();
             selected_category = Category::Coverage;
         }
         let values: Vec<_> = eligible
@@ -217,6 +214,7 @@ pub fn recognition(
             category: selected_category,
             teach,
         });
+        run = if last == Some(symbol) { run + 1 } else { 1 };
         last = Some(symbol);
     }
     RecognitionPlan {
@@ -407,6 +405,44 @@ mod tests {
                     .filter(|v| v.category == category)
                     .count(),
                 n
+            );
+        }
+    }
+    #[test]
+    fn pairs_mix_repeats_and_switches_without_long_runs_or_teaching_twice() {
+        let learner = Learner::default();
+        let mut p = Profile::default();
+        p.introduce('K', 0);
+        p.introduce('M', 0);
+        let mut repeats = 0;
+        for seed in 0..256 {
+            let draw = || {
+                recognition(&p, &learner, 0, false, &mut Random::new(seed))
+                    .trials
+                    .into_iter()
+                    .map(|t| t.symbol)
+                    .collect::<Vec<_>>()
+            };
+            let symbols = draw();
+            assert_eq!(symbols, draw());
+            assert_eq!(symbols.len(), 20);
+            assert!(symbols.iter().all(|&s| s == 'K' || s == 'M'));
+            assert!(symbols.windows(4).all(|w| w.iter().any(|s| *s != w[0])));
+            repeats += symbols.windows(2).filter(|w| w[0] == w[1]).count();
+        }
+        // Bound the success rate of always alternating or always repeating.
+        assert!((0.38..0.52).contains(&(repeats as f64 / (256.0 * 19.0))));
+        let mut one = Profile::default();
+        one.introduce('K', 0);
+        for seed in 0..64 {
+            let plan = recognition(&one, &learner, 0, true, &mut Random::new(seed));
+            assert_eq!(plan.trials.iter().filter(|t| t.teach).count(), 1);
+            assert!(
+                plan.trials
+                    .iter()
+                    .find(|t| Some(t.symbol) == plan.introduction)
+                    .unwrap()
+                    .teach
             );
         }
     }

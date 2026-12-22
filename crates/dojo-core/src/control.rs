@@ -77,7 +77,7 @@ impl Controller {
     pub fn observe(&mut self, record: &Record, profile: &mut Profile, overridden: bool) -> String {
         if !record.is_practice() || record.compromised.is_some() || !record.completed {
             // Preserve completed-window streaks, but a partial sample cannot bridge an interruption.
-            if record.policy == "cw-policy-v1.2"
+            if record.uses_session_guards()
                 && record.is_practice()
                 && record.context.mode == Mode::Copying
             {
@@ -100,7 +100,7 @@ impl Controller {
     fn recognition(&mut self, record: &Record, profile: &mut Profile) -> String {
         self.recognition_run = self.recognition_run.saturating_add(1);
         let Some(accuracy) = record.metrics.attempt_accuracy else {
-            if record.policy == "cw-policy-v1.2" {
+            if record.uses_session_guards() {
                 self.next_mode =
                     if self.recognition_run >= 2 && profile.introduced.chars().count() >= 2 {
                         Mode::Copying

@@ -19,7 +19,7 @@ curve before sufficient data exists. Remaining engineering decisions are listed 
 [open-questions.md](open-questions.md), not silently settled here.
 
 All thresholds below are initial engineering defaults, not validated CW learning
-constants. The baseline is `cw-policy-v1`; current sessions record `cw-policy-v1.2`. The
+constants. The baseline is `cw-policy-v1`; current sessions record `cw-policy-v1.3`. The
 v1.1 extension below preserves v1 replay and prevents text-entry starvation. Later
 policy changes create a new version rather than changing historical results.
 
@@ -226,9 +226,12 @@ W(c)=.1+(1-p_hat(c))+(U(c)-L(c))+h(c)
 `h` is weighted substitutions divided by weighted eligible outcomes at the current
 recognition context; zero with no observations. Normalize weights over eligible
 introduced symbols. Due-review weights are `1+min(3,overdue_duration/I)`.
-Uniform coverage samples uniformly from introduced material. Avoid consecutive
-identical symbols when at least two are eligible, renormalizing after exclusion;
-this restriction does not apply in assessment.
+Uniform coverage samples uniformly from introduced material. For v1.3, exclude the previous
+symbol with three or more introduced symbols. With a pair, permit repetitions
+but exclude a fourth identical draw in a row. Renormalize after exclusion and
+fall back to coverage if the category is empty. A singleton can repeat. The
+v1.2 rule always excluded the last symbol in a pair, making the next answer
+predictable. These restrictions do not apply in assessment.
 
 A new symbol is eligible after two consecutive independent recognition blocks at
 >=90% accuracy in the same C context. Reset the introduction streak after a speed

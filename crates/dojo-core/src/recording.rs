@@ -152,6 +152,10 @@ impl Record {
             policy_audit: None,
         }
     }
+    // Session guards introduced in v1.2 must also run when replaying v1.2 records.
+    pub(crate) fn uses_session_guards(&self) -> bool {
+        matches!(self.policy.as_str(), POLICY | "cw-policy-v1.2")
+    }
     pub fn apply_policy(
         &mut self,
         controller: &mut crate::control::Controller,
@@ -163,7 +167,7 @@ impl Record {
             profile.clone()
         };
         let before_controller = controller.clone();
-        if self.policy == "cw-policy-v1.2" && self.kind == Kind::Entry && !self.completed {
+        if self.uses_session_guards() && self.kind == Kind::Entry && !self.completed {
             profile.entry_complete = false;
         }
         for observation in &self.observations {
@@ -244,7 +248,8 @@ impl Record {
     }
     pub fn validate(&self) -> Result<(), &'static str> {
         if ![2, 3, 4].contains(&self.schema)
-            || ![POLICY, "cw-policy-v1.1", "cw-policy-v1"].contains(&self.policy.as_str())
+            || ![POLICY, "cw-policy-v1.2", "cw-policy-v1.1", "cw-policy-v1"]
+                .contains(&self.policy.as_str())
             || !self.context.valid()
         {
             return Err("unsupported/invalid practice record");
@@ -495,6 +500,40 @@ pub fn replay(records: &[Record]) -> Result<crate::learner::Learner, Box<dyn std
 mod tests {
     use super::*;
     use crate::transcript::Edit;
+    #[test]
+    fn legacy_pair_records_replay_their_original_assisted_block_cap() {
+        let mut profile = crate::learner::Profile::default();
+        for c in ['K', 'M'] {
+            profile.introduce(c, 0);
+        }
+        let mut controller = crate::control::Controller::default();
+        let mut records = vec![];
+        for _ in 0..2 {
+            let mut r = Record::new("old", Context::recognition(20), Kind::Recognition);
+            r.policy = "cw-policy-v1.2".into();
+            r.content = "KMKM".into();
+            r.trials = r
+                .content
+                .chars()
+                .enumerate()
+                .map(|(i, symbol)| RecognitionTrial {
+                    symbol,
+                    onset_ns: i as u64 * 20,
+                    end_ns: i as u64 * 20 + 10,
+                    response: None,
+                    assisted: true,
+                    compromised: false,
+                    explicit_unknown: true,
+                })
+                .collect();
+            r.completed = true;
+            r.derive().unwrap();
+            r.apply_policy(&mut controller, &mut profile);
+            records.push(r);
+        }
+        assert_eq!(controller.next_mode, Mode::Copying);
+        replay(&records).unwrap();
+    }
     #[test]
     fn copying_record_replays_without_erasing_corrections_or_confusing_extra_keys() {
         let mut r = Record::new(
