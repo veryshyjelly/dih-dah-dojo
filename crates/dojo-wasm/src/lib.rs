@@ -390,7 +390,11 @@ impl Engine {
         Ok(words.join(" "))
     }
     pub fn begin_session(&mut self) {
+        // A short visit must not erase an earned introduction. Speed and
+        // copying windows, run limits and the per-session cap still restart.
+        let earned = self.state.controller.recognition_good.min(2);
         self.state.controller = Controller::default();
+        self.state.controller.recognition_good = earned;
         self.state.text_next = false;
         self.state.session_completed = false;
     }
@@ -420,7 +424,7 @@ impl Engine {
         .local_date;
         let check=assessment::check_context(p,&self.history,&date).map(|(c,r)|json!({"c":c.character_wpm,"e":c.effective_wpm,"material":format!("{:?}",c.material),"repertoire":r}));
         view(
-            json!({"policy":POLICY,"introduced":p.introduced,"entryComplete":p.entry_complete,
+            json!({"policy":POLICY,"path":{"next":planner::web_introduction(p),"earned":self.state.controller.recognition_good.min(2),"introducedThisSession":self.state.controller.introduced_this_session},"introduced":p.introduced,"entryComplete":p.entry_complete,
             "recognitionC":p.recognition_c,"copyingC":p.copying_c,"copyingE":p.copying_e,
             "timeout":p.timeout_seconds,"sessions":p.sessions,"volume":p.volume,"frequency":p.tone_hz,
             "nextMode":if self.state.controller.next_mode==Mode::Recognition{"recognition"}else{"copying"},
@@ -476,7 +480,7 @@ impl Engine {
                 rng.shuffle(&mut symbols);
                 symbols.into_iter().map(|c| (c, false)).collect()
             } else if source == "guided" {
-                let p = planner::recognition(
+                let p = planner::web_recognition(
                     &work,
                     &self.state.learner,
                     now,

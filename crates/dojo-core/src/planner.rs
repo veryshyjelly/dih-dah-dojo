@@ -79,13 +79,28 @@ pub fn weakness(learner: &Learner, symbol: char, context: Context, now: i64) -> 
     0.1 + (1.0 - e.mean) + (e.upper - e.lower) + e.substitution_rate
 }
 pub fn introduction(profile: &Profile) -> Option<char> {
+    separated(profile, SYMBOLS)
+}
+
+/// web-path-v1: make the first word sets reachable before long punctuation patterns.
+pub fn web_introduction(profile: &Profile) -> Option<char> {
+    "KMURES"
+        .chars()
+        .find(|c| !profile.introduced.contains(*c))
+        .or_else(|| {
+            ["ABCDEFGHIJKLMNOPQRSTUVWXYZ", "0123456789", ".,?/=+"]
+                .into_iter()
+                .find_map(|tier| separated(profile, tier))
+        })
+}
+fn separated(profile: &Profile, tier: &str) -> Option<char> {
     let current: Vec<_> = profile.introduced.chars().collect();
     if current.is_empty() {
         return Some('K');
     }
     let mut best = None;
     let mut largest = 0;
-    for c in SYMBOLS.chars().filter(|c| !profile.introduced.contains(*c)) {
+    for c in tier.chars().filter(|c| !profile.introduced.contains(*c)) {
         let separation = current
             .iter()
             .map(|a| pattern_distance(pattern(c).unwrap(), pattern(*a).unwrap()))
@@ -125,6 +140,32 @@ pub fn recognition(
     } else {
         None
     };
+    recognition_plan(profile, learner, now, new, false, rng)
+}
+
+pub fn web_recognition(
+    profile: &Profile,
+    learner: &Learner,
+    now: i64,
+    allow_new: bool,
+    rng: &mut Random,
+) -> RecognitionPlan {
+    let new = if allow_new {
+        web_introduction(profile)
+    } else {
+        None
+    };
+    recognition_plan(profile, learner, now, new, true, rng)
+}
+
+fn recognition_plan(
+    profile: &Profile,
+    learner: &Learner,
+    now: i64,
+    new: Option<char>,
+    teach_first: bool,
+    rng: &mut Random,
+) -> RecognitionPlan {
     let mut introduced: Vec<_> = profile.introduced.chars().collect();
     if let Some(c) = new {
         introduced.push(c);
@@ -166,7 +207,11 @@ pub fn recognition(
     let mut last = None;
     let mut run = 0;
     for _ in 0..20 {
-        let bucket = rng.choose(&quotas.map(f64::from)).expect("remaining quota");
+        let bucket = if teach_first && new.is_some() && out.is_empty() {
+            3
+        } else {
+            rng.choose(&quotas.map(f64::from)).expect("remaining quota")
+        };
         quotas[bucket] -= 1;
         let category = [
             Category::Weakness,
@@ -445,6 +490,33 @@ mod tests {
                     .teach
             );
         }
+    }
+    #[test]
+    fn web_sequence_teaches_first_and_exhausts_each_tier_without_repeating() {
+        let mut profile = Profile::default();
+        profile.introduce('K', 0);
+        profile.introduce('M', 0);
+        for i in 2..SYMBOLS.len() {
+            let plan = web_recognition(
+                &profile,
+                &Learner::default(),
+                1,
+                true,
+                &mut Random::new(i as u64),
+            );
+            let c = web_introduction(&profile).unwrap();
+            assert_eq!(plan.trials.len(), 20);
+            assert!(plan.trials[0].teach && plan.trials[0].symbol == c);
+            assert_eq!(plan.trials.iter().filter(|t| t.teach).count(), 1);
+            assert!(profile.introduced.contains(plan.trials[1].symbol));
+            if i < 6 {
+                assert_eq!(c, "KMURES".as_bytes()[i] as char);
+            }
+            assert_eq!(c.is_ascii_alphabetic(), i < 26);
+            assert_eq!(c.is_ascii_digit(), (26..36).contains(&i));
+            assert!(profile.introduce(c, 1));
+        }
+        assert_eq!(web_introduction(&profile), None);
     }
     #[test]
     fn empty_categories_and_unknown_contexts_are_defined() {

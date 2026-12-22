@@ -111,3 +111,20 @@ symbols and coverage among those old enough to enter each window. Empty windows
 are missing data. This read-only, all-history view cannot control for interim
 practice, speed changes, selective return, or the accuracy of the device clock.
 It is not a controlled retention experiment and has no effect on advancement.
+
+## Web session sequencing: web-path-v1
+
+The web path changes session boundaries and selection, not cw-policy-v1.3
+per-record scoring or comparability. In the web checkpoint only, carry up to
+two qualifying recognition blocks into the next visit. Reset speed windows,
+run counts and the one-new-sound limit as before. A block needs at least eight
+independent targets at ≥90% accuracy. A lower qualifying-size accuracy breaks
+the run; smaller or interrupted samples hold it. Teaching and recognition
+speed changes reset introduction credit. The native session policy is unchanged.
+
+Teach the first missing sound in KMURES, then maximize pattern separation
+within the first unfinished tier (letters, digits, punctuation). Use one of
+the existing three introduction slots first when a lesson is ready. This
+makes the lesson discoverable without making its immediate assisted repeat
+independent evidence. This order is a curriculum choice, not evidence of
+learning superiority. Browser and account service need matching WASM builds.

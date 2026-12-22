@@ -203,3 +203,56 @@ test('the transfer selector reads only the current profile and preserves its che
   assert.deepEqual(engine.checkpoint(), before);
   engine.free();
 });
+
+test('two short guided visits teach U before copying or speed changes, then persist the lesson', () => {
+  const browser = new Engine(),
+    server = new Engine();
+  const now = Date.now();
+  const state = (engine: Engine) => JSON.parse(engine.snapshot(now));
+  try {
+    server.bootstrap('KM', now);
+    for (let visit = 1; visit <= 3; visit++) {
+      browser.restore_checkpoint(server.checkpoint());
+      browser.begin_session();
+      server.begin_session();
+      const at = now + visit * 86400000;
+      browser.prepare(
+        JSON.stringify({
+          mode: 'adaptive',
+          source: 'guided',
+          now: at,
+          seed: visit,
+          id: `visit-${visit}`,
+          at: 0,
+        }),
+      );
+      if (visit === 3) {
+        const teach = JSON.parse(browser.next_trial(at));
+        assert.equal(teach.teaching, true);
+        assert.equal(teach.symbol, 'U');
+        browser.teach('U', at);
+      }
+      for (let i = 0; i < 20; i++) {
+        const t = 1000 + i * 1500;
+        const trial = JSON.parse(browser.next_trial(at + t));
+        if (visit === 3 && !i) assert.equal(trial.assisted, true);
+        browser.marker(1, i, 48000 + t * 48, t, 0);
+        browser.marker(2, i, 52800 + t * 48, t + 100, 0);
+        browser.answer(trial.audio.text, t + 300);
+        browser.close_trial(at + t + 500, t + 500);
+      }
+      const result = JSON.parse(browser.finish(true, 32000));
+      assert.deepEqual(JSON.parse(server.accept(browser.packet(), true)), result);
+      assert.deepEqual(state(browser), state(server));
+      if (visit < 3) assert.equal(state(server).path.earned, visit);
+      server.end_session();
+    }
+    browser.restore_checkpoint(server.checkpoint());
+    assert.equal(state(browser).introduced, 'KMU');
+    assert.equal(state(browser).path.next, 'R');
+    assert.equal(state(browser).recognitionC, 20);
+  } finally {
+    browser.free();
+    server.free();
+  }
+});
