@@ -1,0 +1,36 @@
+.character-path {
+  margin: 18px 0;
+  padding: clamp(16px, 3vw, 26px);
+  text-align: left;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--theme-soft-background);
+  color: var(--ink);
+  line-height: 1.5;
+}
+.character-path .path-stops {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 0;
+}
+.path-stops :is(span, strong) {
+  display: grid;
+  place-items: center;
+  width: 1.95em;
+  height: 1.95em;
+  font: 600 clamp(14px, 3vw, 18px) var(--font-instrument);
+  border-radius: 8px;
+  background: var(--page-background);
+}
+.path-stops strong {
+  background: #a5351d;
+  color: white;
+}
+.character-path p {
+  font-size: 14px;
+  line-height: 1.55;
+  margin: 6px 0 0;
+  color: var(--muted);
+}

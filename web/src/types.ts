@@ -3,6 +3,7 @@ export type InputProfile = 'keyboard' | 'touch';
 export type User = { id: string; name: string; email: string; image?: string };
 export type Snapshot = {
   policy: string;
+  path?: { next: string | null; earned: number; introducedThisSession: boolean };
   introduced: string;
   entryComplete: boolean;
   recognitionC: number;

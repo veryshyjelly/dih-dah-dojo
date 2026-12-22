@@ -43,7 +43,9 @@ import {
   Mail,
 } from 'lucide-react';
 import { EngineClient } from './engine-client';
-import { Training, type TrainingView } from './training';
+import { LocalPath } from './local-path';
+import { CharacterPath } from './CharacterPath';
+import { canContinue, Training, type TrainingView } from './training';
 import { audio } from './audio';
 import { Privacy } from './Privacy';
 import { ThemeToggle } from './ThemeToggle';
@@ -238,6 +240,9 @@ export default function App() {
   const [lesson, setLesson] = useState(false);
   const [heard, setHeard] = useState<string[]>([]);
   const [playingLesson, setPlayingLesson] = useState('');
+  const [device] = useState(() => new LocalPath());
+  const [local, setLocal] = useState(false);
+  const [checking, setChecking] = useState(true);
   const [engine] = useState(() => new EngineClient());
   const revision = useRef(0);
   const epoch = useRef('');
@@ -273,9 +278,9 @@ export default function App() {
           setUser(response.user);
           await loadProfile();
           await syncOutbox();
-        }
-      })
-      .catch(() => {});
+        } else await loadLocal();
+      }, loadLocal)
+      .finally(() => setChecking(false));
     const pop = () => {
       window.dispatchEvent(new Event('dojo-navigation'));
       cancelPreview();
@@ -383,6 +388,40 @@ export default function App() {
     return result;
   }
   const historyCache = useRef<{ key: string; records: string[] } | null>(null);
+  async function loadLocal() {
+    const input = profileRef.current;
+    setLocal(false);
+    try {
+      if (await device.restore(engine, input)) {
+        await refresh();
+        setLocal(true);
+      }
+    } catch {
+      await engine.call('load', new Uint8Array());
+      await refresh();
+      notify('The device checkpoint could not be opened. Starting a new path replaces it.');
+    }
+  }
+  async function beginLocal() {
+    if (checking || userRef.current || loading) return;
+    try {
+      await audio.enable();
+      await training.leave();
+      if (!local) {
+        await engine.call('load', new Uint8Array());
+        await engine.call('bootstrap', 'KM', Date.now());
+        // Demo answers never earn credit, but recent examples are still assistance.
+        if (session.source === 'demo' && session.summary)
+          await engine.call('initial_disclosure', 'KM', Date.now());
+        await refresh();
+        setLocal(true);
+        await device.save(engine, profileRef.current);
+      }
+      await start('recognition');
+    } catch (error) {
+      notify(error);
+    }
+  }
   async function loadProfile(retry = true): Promise<void> {
     const owner = userRef.current?.id,
       input = profileRef.current;
@@ -452,6 +491,7 @@ export default function App() {
     if (source === 'demo') return 'Demo complete · no account data saved';
     if (!userRef.current) {
       await refresh();
+      if (source === 'guided') return device.save(engine, profileRef.current);
       return 'Manual practice · not saved to an account';
     }
     const block = {
@@ -515,6 +555,10 @@ export default function App() {
       } catch (error) {
         notify(error);
       }
+    } else {
+      await engine.call('end_session');
+      await device.save(engine, profileRef.current);
+      await refresh();
     }
   }
   function cancelPreview() {
@@ -553,7 +597,7 @@ export default function App() {
     }
   }
   async function chooseProfile(next: InputProfile) {
-    if (next === profile || training.active || loading || syncingRef.current) return;
+    if (checking || next === profile || training.active || loading || syncingRef.current) return;
     await training.leave();
     setProfile(next);
     profileRef.current = next;
@@ -561,6 +605,7 @@ export default function App() {
     await engine.call('load', new Uint8Array());
     await refresh();
     if (userRef.current) await loadProfile();
+    else await loadLocal();
   }
   async function start(
     mode = 'adaptive',
@@ -571,13 +616,11 @@ export default function App() {
     if (route === 'home') window.dispatchEvent(new Event('dojo-navigation'));
     cancelPreview();
     try {
-      if (source === 'guided' && !userRef.current) {
-        setSignin(true);
-        return;
-      }
+      if (source === 'guided' && !userRef.current && !snapshotRef.current.entryComplete) return;
       await audio.enable();
       if (source === 'guided') {
-        await profileAction('begin');
+        if (userRef.current) await profileAction('begin');
+        else await engine.call('begin_session');
       } else if (source === 'demo') {
         if (userRef.current) return;
         await engine.call('load', new Uint8Array());
@@ -700,6 +743,7 @@ export default function App() {
     await engine.call('load', new Uint8Array());
     await refresh();
     setProgress(null);
+    await loadLocal();
     await navigate('home');
   }
   const busy = training.active || session.phase === 'summary';
@@ -776,6 +820,9 @@ export default function App() {
       <main>
         {busy || session.phase === 'finished' || session.phase === 'error' ? (
           <TrainingScreen
+            snapshot={snapshot}
+            onLocal={() => void beginLocal()}
+            onRecognition={() => void training.leave().then(() => start('recognition'))}
             training={training}
             session={session}
             profile={profile}
@@ -796,7 +843,7 @@ export default function App() {
             {route === 'home' && (
               <Home
                 onStart={() =>
-                  void (user
+                  void (user || local
                     ? snapshot.entryComplete
                       ? start()
                       : navigate('practice')
@@ -807,7 +854,7 @@ export default function App() {
                 onWords={() => void navigate('words')}
                 onCallsigns={() => void navigate('callsigns')}
                 onProsigns={() => void navigate('prosigns')}
-                signedIn={!!user}
+                signedIn={!!user || local}
                 reference={reference}
                 onHelp={() => void openHelp()}
                 onError={notify}
@@ -845,17 +892,23 @@ export default function App() {
                         </button>
                       </div>
                     </div>
-                    {!user ? (
+                    {!user && !local ? (
                       <div className="welcome-card">
                         <span className="eyebrow">FREE LESSON · K &amp; M</span>
                         <h2>Meet your first two sounds.</h2>
                         <p>
                           Listen to K and M, then identify five sounds in a mixed order. No account
-                          needed.
+                          needed. Continue on this device to learn U, R, E and S.
                         </p>
                         <Button onClick={beginFresh}>
                           Try five sounds first <Play size={15} />
                         </Button>
+                        <Button secondary disabled={checking} onClick={() => void beginLocal()}>
+                          Start guided practice here
+                        </Button>
+                        <p className="fine-print">
+                          Guided progress stays in this browser, separate from your account.
+                        </p>
                         <button className="text-button" onClick={() => setSignin(true)}>
                           Sign in for adaptive practice <ArrowRight size={16} />
                         </button>
@@ -893,7 +946,9 @@ export default function App() {
                       <>
                         <div className="continue-card">
                           <div>
-                            <Pill tone="green">ADAPTIVE PRACTICE</Pill>
+                            <Pill tone="green">
+                              {local ? 'DEVICE PRACTICE' : 'ADAPTIVE PRACTICE'}
+                            </Pill>
                             <h2>
                               {snapshot.nextMode === 'recognition'
                                 ? 'Recognize one sound at a time.'
@@ -929,6 +984,13 @@ export default function App() {
                             <i>YOUR NEXT AUTOMATIC PACE</i>
                           </div>
                         </div>
+                        <CharacterPath snapshot={snapshot} />
+                        {local && (
+                          <p className="fine-print">
+                            Guest path · {profile}. Saved separately from accounts on this browser
+                            when storage is available.
+                          </p>
+                        )}
                         {progress && (
                           <DailyPlan
                             data={progress}
@@ -1525,6 +1587,9 @@ function CharacterPicker({
   );
 }
 function TrainingScreen({
+  snapshot,
+  onLocal,
+  onRecognition,
   coaching,
   onFollowUp,
   training,
@@ -1536,6 +1601,9 @@ function TrainingScreen({
   onRetry,
   syncing,
 }: {
+  snapshot: Snapshot;
+  onLocal: () => void;
+  onRecognition: () => void;
   coaching: ReturnType<typeof blockCoaching>;
   onFollowUp: (action: FollowUp) => void;
   training: Training;
@@ -1597,6 +1665,9 @@ function TrainingScreen({
   }
   const pair = session.pair;
   const summary = session.summary;
+  const guided = session.source === 'guided' && canContinue(session.sync);
+  const ready = guided && snapshot.path?.earned === 2 && snapshot.path.next;
+  const synced = session.sync === 'Synced';
   const recognition = session.mode === 'recognition';
   const label: Record<string, string> = {
     loading: 'Preparing your sound',
@@ -1644,7 +1715,9 @@ function TrainingScreen({
             {summary.recognition.missed
               ? `Listen again to ${[...summary.recognition.missed].join(', ')}. Focus on the whole rhythm before answering.`
               : summary.targets || summary.recognition.assisted
-                ? 'Try the same sounds another day without hearing examples first.'
+                ? session.source === 'demo'
+                  ? 'Continue on this device to learn U, R, E and S.'
+                  : 'Keep listening for each complete rhythm.'
                 : 'No completed answers to review yet.'}
           </p>
         )}
@@ -1735,27 +1808,43 @@ function TrainingScreen({
             matching results on different dates.
           </p>
         )}
+        {guided && <CharacterPath snapshot={snapshot} summary={summary} />}
+        {session.source === 'demo' && (
+          <p>
+            Warm-up only. Guided blocks count toward new sounds. Device progress stays in this
+            browser and won’t transfer to an account.
+          </p>
+        )}
         <div className="summary-actions">
-          {session.phase === 'summary' &&
-          session.source === 'guided' &&
-          session.sync === 'Synced' ? (
+          {session.phase === 'summary' && guided ? (
             <>
-              <Button onClick={() => void training.continue()}>
+              {ready ? (
+                <Button onClick={onRecognition}>
+                  Meet {ready} <ArrowRight size={16} />
+                </Button>
+              ) : (
+                <Button onClick={onRecognition}>Practice recognition</Button>
+              )}
+              <Button secondary onClick={() => void training.continue()}>
                 Continue <ArrowRight size={16} />
               </Button>
-              <Button secondary onClick={() => training.hold()}>
-                {session.held ? <Play size={16} /> : <Pause size={16} />}{' '}
-                {session.held
-                  ? 'Resume countdown'
-                  : coaching
-                    ? 'Hold this moment · see coaching'
-                    : 'Hold this moment'}
-              </Button>
-              <span>
-                {session.held
-                  ? 'Held. Already saved.'
-                  : `Next step in ${Math.ceil(session.remaining / 1000)}s`}
-              </span>
+              {synced && (
+                <>
+                  <Button secondary onClick={() => training.hold()}>
+                    {session.held ? <Play size={16} /> : <Pause size={16} />}{' '}
+                    {session.held
+                      ? 'Resume countdown'
+                      : coaching
+                        ? 'Hold this moment · see coaching'
+                        : 'Hold this moment'}
+                  </Button>
+                  <span>
+                    {session.held
+                      ? 'Held. Already saved.'
+                      : `Next step in ${Math.ceil(session.remaining / 1000)}s`}
+                  </span>
+                </>
+              )}
             </>
           ) : session.sync.includes('waiting') ? (
             <Button disabled={syncing} onClick={onRetry}>
@@ -1764,7 +1853,10 @@ function TrainingScreen({
             </Button>
           ) : session.source === 'demo' ? (
             <>
-              <Button onClick={onRepeat}>
+              <Button onClick={onLocal}>
+                Continue on this device <ArrowRight size={16} />
+              </Button>
+              <Button secondary onClick={onRepeat}>
                 <RotateCcw size={16} /> Practice K and M again
               </Button>
               <Button secondary onClick={onSignin}>

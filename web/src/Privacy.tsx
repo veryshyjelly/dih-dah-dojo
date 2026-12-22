@@ -16,6 +16,11 @@ export function Privacy() {
           when you save a signed-in manual drill.
         </p>
         <p>
+          Choosing device practice saves a guided learning checkpoint in this browser’s local
+          storage, separately for keyboard and touch. It is visible to others using this browser, is
+          not uploaded to an account, and can be removed by clearing site data.
+        </p>
+        <p>
           Word and story activities, responses, reveals, replay use and story bookmarks are saved on
           this browser. Signed-in activity syncs to your account; guest activity stays on this
           device and is never automatically added to an account. These activities do not update

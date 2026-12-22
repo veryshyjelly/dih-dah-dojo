@@ -53,6 +53,9 @@ const initial: TrainingView = {
   sync: '',
   error: '',
 };
+export function canContinue(sync: string) {
+  return ['Synced', 'Saved on this device', 'This tab only · storage unavailable'].includes(sync);
+}
 export class Training {
   view: TrainingView = { ...initial };
   onChange: (value: TrainingView) => void = () => {};
@@ -495,7 +498,16 @@ export class Training {
       });
       this.holdFirst = false;
       const sync = await this.onSave(this.blockId, packet, summary, this.view.source);
-      this.emit({ sync });
+      const ready =
+        this.view.source === 'guided' &&
+        canContinue(sync) &&
+        (
+          await this.engine.json<{ path?: { earned: number; next: string | null } }>(
+            'snapshot',
+            Date.now(),
+          )
+        ).path;
+      this.emit({ sync, held: this.view.held || !!(ready && ready.next && ready.earned === 2) });
       this.stopping = false;
       if (this.view.source === 'guided' && sync === 'Synced') {
         let last = performance.now();
@@ -534,7 +546,7 @@ export class Training {
       await this.end();
       return;
     }
-    if (this.view.sync !== 'Synced') {
+    if (!canContinue(this.view.sync)) {
       this.emit({ held: true });
       return;
     }
