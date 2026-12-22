@@ -389,6 +389,48 @@ impl Engine {
             .collect();
         Ok(words.join(" "))
     }
+    /// Older web clients restarted the introduction counter on every visit.
+    /// Read only the newest server page of *applied guided* records, newest
+    /// first. Never add to a counter: the checkpoint may already include them.
+    pub fn recover_path(&mut self, page_size: usize) {
+        let profile = &self.state.profile;
+        let mut earned = 0;
+        for r in self.history.iter().rev().take(page_size.min(16)) {
+            let Some(audit) = &r.policy_audit else { break };
+            if r.manual_override
+                || r.policy != POLICY
+                || r.kind == Kind::Entry
+                || [&audit.before_profile, &audit.after_profile]
+                    .iter()
+                    .any(|p| {
+                        p.introduced != profile.introduced
+                            || p.recognition_c != profile.recognition_c
+                    })
+            {
+                break;
+            }
+            if r.kind != Kind::Recognition || !r.completed || r.compromised.is_some() {
+                continue;
+            }
+            if r.context.character_wpm != profile.recognition_c || r.context.assisted {
+                break;
+            }
+            if r.metrics.target_count < 8 {
+                continue;
+            }
+            if !r.metrics.attempt_accuracy.is_some_and(|a| a >= 0.9)
+                || audit.after_controller.recognition_good == 0
+            {
+                break;
+            }
+            earned += 1;
+            if earned == 2 {
+                break;
+            }
+        }
+        let good = &mut self.state.controller.recognition_good;
+        *good = (*good).max(earned);
+    }
     pub fn begin_session(&mut self) {
         // A short visit must not erase an earned introduction. Speed and
         // copying windows, run limits and the per-session cap still restart.
@@ -1105,6 +1147,15 @@ impl Engine {
                     .profile
                     .offered_dates
                     .insert(p.record.local_date.clone());
+            }
+            // Only the web session boundary changes. The audit captures the
+            // resulting controller before the unchanged scoring rule runs.
+            if p.record.kind == Kind::Recognition
+                && p.record.completed
+                && p.record.compromised.is_none()
+                && planner::web_introduction(&self.state.profile).is_some()
+            {
+                self.state.controller.reserve_next_lesson();
             }
             p.record
                 .apply_policy(&mut self.state.controller, &mut self.state.profile);

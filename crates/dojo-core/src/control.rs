@@ -68,6 +68,13 @@ impl Controller {
         self.introduced_this_session = true;
         self.recognition_good = 0;
     }
+    /// At a web lesson boundary, defer only the speed-up window. The next
+    /// accurate sample can then earn a lesson for the following session.
+    pub fn reserve_next_lesson(&mut self) {
+        if self.introduced_this_session && self.recognition_good > 0 {
+            self.recognition_up = 0;
+        }
+    }
     pub fn reset_streaks(&mut self) {
         self.copying.clear();
         self.recognition_good = 0;

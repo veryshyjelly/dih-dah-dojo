@@ -351,3 +351,103 @@ test('language activities validate on server, isolate owners, deduplicate and ob
     await store.close();
   }
 });
+
+test('a returning account recovers two K/M visits, learns U and banks R without a speed reset', async () => {
+  const store = await testStore();
+  const pool = new EnginePool(
+    fileURLToPath(new URL('../server-dist/engine-worker.mjs', import.meta.url)),
+  );
+  const engine = new Engine();
+  try {
+    const { app } = await createApp(store, pool, {
+      appOrigin: origin,
+      apiOrigin: 'http://127.0.0.1:8787',
+      secret: 'a-test-secret-long-enough-for-the-auth-engine',
+      resolveSession: async () => ({ id: 'one', name: 'Test', email: 'test@example.test' }),
+    });
+    await users(store);
+    const profile = '/api/profile/keyboard';
+    async function request(path: string, body?: Record<string, unknown>) {
+      const response = await app.request(path, {
+        method: body ? 'POST' : 'GET',
+        headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const result = await response.json();
+      assert.equal(response.status, 200, JSON.stringify(result.error));
+      return result;
+    }
+    async function action(action: string, path = profile) {
+      const { epoch, revision } = await request(path);
+      await request(path, { action, known: 'KM', epoch, baseRevision: revision });
+      const saved = await request(path);
+      engine.load(Buffer.from(saved.state, 'base64'));
+      return JSON.parse(engine.snapshot(Date.now()));
+    }
+    const now = Date.now() - 5 * 86400000;
+    async function block(n: number, teach?: string, miss = false) {
+      const { epoch, revision, state } = await request(profile);
+      engine.load(Buffer.from(state, 'base64'));
+      const id = `progression-${n}`,
+        at = now + n * 86400000;
+      engine.prepare(
+        JSON.stringify({ id, mode: 'recognition', source: 'guided', now: at, seed: n, at: 0 }),
+      );
+      if (teach) {
+        const lesson = JSON.parse(engine.next_trial(at));
+        assert.equal(lesson.teaching, true);
+        assert.equal(lesson.symbol, teach);
+        engine.teach(teach, at);
+      }
+      for (let i = 0; i < 20; i++) {
+        const t = 1000 + i * 1500;
+        const trial = JSON.parse(engine.next_trial(at + t));
+        engine.marker(1, i, 48000 + t * 48, t, 0);
+        engine.marker(2, i, 52800 + t * 48, t + 100, 0);
+        engine.answer(miss ? 'Z' : trial.audio.text, t + 300);
+        engine.close_trial(at + t + 500, t + 500);
+      }
+      engine.finish(true, 32000);
+      const result = await request('/api/blocks', {
+        id,
+        epoch,
+        baseRevision: revision,
+        profile: 'keyboard',
+        packet: Buffer.from(engine.packet()).toString('base64'),
+      });
+      assert.equal(result.conflict, false);
+      engine.load(Buffer.from((await request(profile)).state, 'base64'));
+      return JSON.parse(engine.snapshot(at));
+    }
+    await action('bootstrap');
+    const empty = Buffer.from(engine.checkpoint());
+    const oldBegin = () =>
+      store.db.query(
+        "UPDATE dojo_profiles SET state=$1,revision=revision+1 WHERE owner='one' AND input='keyboard'",
+        [empty],
+      );
+    assert.equal((await block(0)).path.earned, 1);
+    await oldBegin();
+    assert.equal((await block(1)).path.earned, 1);
+    await oldBegin();
+    await action('bootstrap', '/api/profile/touch');
+    assert.equal((await action('begin', '/api/profile/touch')).path.earned, 0);
+    const recovered = await action('begin');
+    assert.equal(recovered.path.earned, 2);
+    assert.equal(recovered.path.next, 'U');
+    assert.equal((await block(2, 'U')).introduced, 'KMU');
+    const ready = await block(3);
+    assert.equal(ready.recognitionC, 20);
+    assert.equal(ready.path.earned, 2);
+    assert.equal(ready.path.introducedThisSession, true);
+    await action('end');
+    assert.equal((await action('begin')).path.next, 'R');
+    assert.equal((await block(4, 'R', true)).introduced, 'KMUR');
+    assert.equal((await action('begin')).path.earned, 0);
+    assert.equal((await request(profile)).records.length, 5);
+  } finally {
+    engine.free();
+    await pool.close();
+    await store.close();
+  }
+});

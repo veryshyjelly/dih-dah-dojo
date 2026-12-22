@@ -128,3 +128,16 @@ the existing three introduction slots first when a lesson is ready. This
 makes the lesson discoverable without making its immediate assisted repeat
 independent evidence. This order is a curriculum choice, not evidence of
 learning superiority. Browser and account service need matching WASM builds.
+
+For signed-in profiles, preview and recover lost pre-upgrade credit from at most
+16 newest applied guided records on the newest bounded history page for this
+owner and input. Walk backwards, never adding to an existing counter: take the
+larger of saved and recovered credit. Require current-policy audited recognition
+at the same repertoire and speed. Stop at a changed context, placement, missing
+audit, manual override or failing eligible block. Incomplete and low-sample
+blocks do not earn credit. Only the server's own history is used on begin;
+no records are rewritten. When the session has already taught one symbol,
+clear pending upward recognition speed momentum before scoring a completed
+recognition block with earned credit and sounds left. This boundary is captured
+in the before-controller audit. Hold at readiness and explicitly start the next
+lesson in a fresh session. No change to scoring, the one-sound cap or native rules.

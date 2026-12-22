@@ -327,10 +327,12 @@ export default function App() {
         if (event.target instanceof HTMLButtonElement && ['Enter', ' '].includes(event.key)) return;
         if (event.key === ' ') {
           event.preventDefault();
-          training.hold();
+          if (!lessonReady()) training.hold();
         } else if (event.key === 'Enter') {
           event.preventDefault();
-          void training.continue();
+          if (lessonReady()) {
+            if (!event.repeat) newRecognition();
+          } else void training.continue();
         } else if (event.key === 'Escape') {
           event.preventDefault();
           void training.end();
@@ -366,6 +368,16 @@ export default function App() {
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   }, [session.phase, session.mode]);
+  function lessonReady() {
+    const path = snapshotRef.current.path;
+    return (
+      training.view.source === 'guided' &&
+      canContinue(training.view.sync) &&
+      path?.earned === 2 &&
+      path.next
+    );
+  }
+  const newRecognition = () => void training.leave().then(() => start('recognition'));
   async function openHelp() {
     try {
       window.dispatchEvent(new Event('dojo-help-opening'));
@@ -460,6 +472,7 @@ export default function App() {
       await engine.call('load', api.fromBase64(p.state));
       for (const record of records.toReversed())
         await engine.call('history_add', api.fromBase64(record));
+      await engine.call('recover_path', p.records.length);
       await refresh();
       setProgress(await engine.json<Progress>('progress', Date.now(), range));
     } catch (error) {
@@ -746,6 +759,7 @@ export default function App() {
     await loadLocal();
     await navigate('home');
   }
+  const nextLesson = snapshot.path?.earned === 2 && snapshot.path.next;
   const busy = training.active || session.phase === 'summary';
   const progressMode = ['words', 'stories', 'callsigns', 'prosigns'].includes(
     new URLSearchParams(query).get('mode') || '',
@@ -822,7 +836,7 @@ export default function App() {
           <TrainingScreen
             snapshot={snapshot}
             onLocal={() => void beginLocal()}
-            onRecognition={() => void training.leave().then(() => start('recognition'))}
+            onRecognition={newRecognition}
             training={training}
             session={session}
             profile={profile}
@@ -950,37 +964,25 @@ export default function App() {
                               {local ? 'DEVICE PRACTICE' : 'ADAPTIVE PRACTICE'}
                             </Pill>
                             <h2>
-                              {snapshot.nextMode === 'recognition'
-                                ? 'Recognize one sound at a time.'
-                                : 'Copy a continuous stream.'}
+                              {nextLesson
+                                ? `Meet ${nextLesson}.`
+                                : 'Recognize one sound at a time.'}
                             </h2>
                             <p>
-                              {snapshot.nextMode === 'recognition'
-                                ? `Listen for the whole character. You have ${snapshot.timeout} seconds after each sound.`
-                                : 'Type what you hear. If you miss one, rejoin at the next sound.'}
+                              {nextLesson
+                                ? 'Listen to the new sound first, then practice it alongside familiar sounds.'
+                                : `Listen for the whole character. You have ${snapshot.timeout} seconds after each sound.`}
                               <br />
                               {progress && <ReviewHint data={progress} />}
                             </p>
                             <Button onClick={() => void start()}>
-                              Continue training <ArrowRight size={18} />
+                              {nextLesson ? `Meet ${nextLesson}` : 'Continue training'}{' '}
+                              <ArrowRight size={18} />
                             </Button>
                           </div>
                           <div className="pace-orbit">
-                            <span>
-                              {snapshot.nextMode === 'recognition' ? (
-                                snapshot.recognitionC
-                              ) : (
-                                <>
-                                  {snapshot.copyingC}
-                                  <small> / {snapshot.copyingE}</small>
-                                </>
-                              )}
-                            </span>
-                            <label>
-                              {snapshot.nextMode === 'recognition'
-                                ? 'character WPM'
-                                : 'character / overall WPM'}
-                            </label>
+                            <span>{snapshot.recognitionC}</span>
+                            <label>character WPM</label>
                             <i>YOUR NEXT AUTOMATIC PACE</i>
                           </div>
                         </div>
@@ -1816,15 +1818,13 @@ function TrainingScreen({
           </p>
         )}
         <div className="summary-actions">
-          {session.phase === 'summary' && guided ? (
+          {ready ? (
+            <Button onClick={onRecognition}>
+              Meet {ready} <ArrowRight size={16} />
+            </Button>
+          ) : session.phase === 'summary' && guided ? (
             <>
-              {ready ? (
-                <Button onClick={onRecognition}>
-                  Meet {ready} <ArrowRight size={16} />
-                </Button>
-              ) : (
-                <Button onClick={onRecognition}>Practice recognition</Button>
-              )}
+              <Button onClick={onRecognition}>Practice recognition</Button>
               <Button secondary onClick={() => void training.continue()}>
                 Continue <ArrowRight size={16} />
               </Button>
@@ -1868,7 +1868,7 @@ function TrainingScreen({
             Finish for now <Square size={13} />
           </button>
         </div>
-        {coaching && (session.phase === 'finished' || session.held) && (
+        {!ready && coaching && (session.phase === 'finished' || session.held) && (
           <aside className="pair-practice" aria-label="Block coaching">
             <span className="eyebrow">Next time</span>
             <h3>{coaching.title}</h3>

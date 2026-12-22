@@ -351,8 +351,17 @@ export async function createApp(store: Store, pool: Pick<EnginePool, 'run'>, con
         },
         409,
       );
+    // Use only the account's applied guided history, never request-supplied credit.
+    // The revision and epoch are checked again before committing the checkpoint.
+    const recent =
+      body.action === 'begin'
+        ? await store.account(row.owner, async (a) =>
+            (await a.history(input, Number.MAX_SAFE_INTEGER)).slice(0, 16).map((r) => r.record),
+          )
+        : undefined;
     const result = await pool.run({
       state: row.state,
+      recent,
       action: body.action,
       values: body,
     });

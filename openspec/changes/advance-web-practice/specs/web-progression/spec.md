@@ -20,3 +20,10 @@ Sending and local contacts SHALL default to two paddles with automatic one/three
 #### Scenario: Loss of focus
 - **WHEN** the window loses focus during an automatic run
 - **THEN** cancel further marks and stop the tone without scoring the attempt
+
+### Requirement: Existing accounts can advance
+The service SHALL recover qualifying current-policy recognition credit at session start from the latest 16 applied guided records on the newest page for the same owner, input, alphabet and speed, without double counting or crossing a failed eligible block. While sounds remain, earned introduction credit SHALL take priority over upward speed momentum after a lesson. The report SHALL hold and offer a new session when the next sound is ready.
+
+#### Scenario: Existing account with lost credit
+- **WHEN** an older account has two qualifying K/M visits but a zeroed counter
+- **THEN** starting practice offers U and subsequent fast qualifying work earns R at the same speed for a fresh session, without transferring credit to touch or rewriting history

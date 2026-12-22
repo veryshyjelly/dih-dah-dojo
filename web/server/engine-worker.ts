@@ -40,8 +40,12 @@ parentPort!.on('message', ({ id, job }: { id: number; job: Job }) => {
         engine.initial_disclosure(String(job.values?.known ?? 'KM'), Date.now());
     } else if (job.action === 'preferences')
       engine.preferences(Number(job.values?.volume), Number(job.values?.frequency));
-    else if (job.action === 'begin') engine.begin_session();
-    else if (job.action === 'end') engine.end_session();
+    else if (job.action === 'begin') {
+      const recent = job.recent ?? [];
+      for (const record of recent.toReversed()) engine.history_add(record);
+      engine.recover_path(recent.length);
+      engine.begin_session();
+    } else if (job.action === 'end') engine.end_session();
     else if (job.action !== 'initialize') throw new Error('Unknown profile operation');
     parentPort!.postMessage({
       id,

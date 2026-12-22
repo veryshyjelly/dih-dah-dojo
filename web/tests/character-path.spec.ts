@@ -45,7 +45,14 @@ for (const account of [false, true])
       await page.getByRole('button', { name: 'Continue training' }).click();
       await accurateBlock(page);
       await expect(path).toContainText('U is ready · 2/2');
-      await page.getByRole('button', { name: 'Meet U' }).click();
+      if (account) {
+        await page.waitForTimeout(3200);
+        await expect(page.getByRole('button', { name: 'Meet U' })).toBeVisible();
+        await page.keyboard.press('Enter');
+      } else {
+        await page.reload();
+        await page.getByRole('button', { name: 'Meet U' }).click();
+      }
       await expect(page.locator('.answer-readout')).toHaveText('U');
       await page.getByRole('button', { name: 'Listen', exact: true }).click();
       await page.getByRole('button', { name: 'I’ve heard it' }).click();
