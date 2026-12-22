@@ -1,0 +1,25 @@
+import { test, expect } from '@playwright/test';
+test('guest key handles space, focus loss, pointer and speed changes', async ({ page }) => {
+  await page.goto('/tools?mode=send');
+  const key = page.getByRole('button', { name: 'Straight key · Space' });
+  const text = page.getByLabel('Decoded Morse');
+  await expect(key).toBeEnabled();
+  await page.getByLabel('Sending speed').selectOption('8');
+  await key.focus();
+  await page.keyboard.down('Space');
+  await page.keyboard.down('Space');
+  await page.waitForTimeout(30);
+  await page.keyboard.up('Space');
+  await expect(text).toHaveText('E');
+  await page.keyboard.down('Space');
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await page.keyboard.up('Space');
+  await expect(key).toHaveAttribute('aria-pressed', 'false');
+  await expect(text).toHaveText('E');
+  await page.getByLabel('Sending speed').selectOption('10');
+  await expect(text).toHaveText('—');
+  await key.click({ delay: 310 });
+  await expect(text).toHaveText('T');
+  await page.getByRole('button', { name: 'Clear key' }).click();
+  await expect(text).toHaveText('—');
+});

@@ -76,6 +76,11 @@ function unavailable(activity: string) {
     ),
   };
 }
+const StraightKey = lazy(() =>
+  import('./StraightKey')
+    .then((m) => ({ default: m.StraightKey }))
+    .catch(() => unavailable('Sending practice')),
+);
 const MessagePractice = lazy(() =>
   import('./MessagePractice')
     .then((module) => ({ default: module.MessagePractice }))
@@ -1101,6 +1106,7 @@ export default function App() {
             )}
             {route === 'tools' && (
               <Tools
+                key={query}
                 engine={engine}
                 reference={reference}
                 snapshot={snapshot}
@@ -2068,7 +2074,9 @@ function Tools({
   onCallsigns: () => void;
   onProsigns: () => void;
 }) {
-  const [tool, setTool] = useState('text');
+  const [tool, setTool] = useState(() =>
+    new URLSearchParams(location.search).get('mode') === 'send' ? 'send' : 'text',
+  );
   const [text, setText] = useState('HELLO WORLD');
   const [characters, setCharacters] = useState(SYMBOLS);
   const [count, setCount] = useState(5);
@@ -2109,6 +2117,12 @@ function Tools({
       name: 'Your own words',
       icon: BookOpen,
       description: 'Turn a little text into a little signal.',
+    },
+    {
+      id: 'send',
+      name: 'Sending practice',
+      icon: Hand,
+      description: 'Send by hand and listen to your rhythm.',
     },
     {
       id: 'groups',
@@ -2273,9 +2287,13 @@ function Tools({
               <h2>{current.name}</h2>
               <p>{current.description}</p>
             </div>
-            <Pill>UNSCORED LISTENING</Pill>
+            <Pill>{tool === 'send' ? 'LOCAL ONLY' : 'UNSCORED LISTENING'}</Pill>
           </div>
-          {tool === 'reference' ? (
+          {tool === 'send' ? (
+            <Suspense fallback={<p>Opening key…</p>}>
+              <StraightKey alphabet={reference} volume={volume} frequency={frequency} />
+            </Suspense>
+          ) : tool === 'reference' ? (
             <>
               <p>
                 Tap a character and listen to its whole pattern. These patterns are visible here

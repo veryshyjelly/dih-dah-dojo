@@ -1,0 +1,61 @@
+.straight-key {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 16px auto;
+  text-align: left;
+  line-height: 1.55;
+}
+.straight-key .key-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.straight-key select {
+  border: 1px solid var(--line);
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--page-background);
+  color: var(--ink);
+}
+.straight-key small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.straight-key .send-lever {
+  display: block;
+  border-radius: 12px;
+  padding: 24px 8px;
+  background: var(--ink);
+  color: var(--page-background);
+  font-size: 18px;
+  font-weight: 700;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  box-shadow: 0 5px 0 var(--line);
+}
+.straight-key .send-lever[aria-pressed='true'] {
+  background: #ac3c24;
+  color: white;
+  transform: translateY(4px);
+  box-shadow: none;
+}
+.straight-key .key-tape {
+  border-block: 1px solid var(--line);
+  background: var(--page-background);
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+.straight-key output {
+  display: block;
+  font: 600 28px/1.4 monospace;
+  letter-spacing: 0.08em;
+}
+.straight-key code {
+  font: 16px/1.4 monospace;
+}
