@@ -76,3 +76,27 @@ test('a fresh input profile has four empty weeks without a missed-day penalty', 
     fixture.close();
   }
 });
+
+test('a saved guided block offers coaching while held and appears in this week', async ({
+  page,
+}) => {
+  test.setTimeout(100000);
+  const fixture = await accountFixture(page);
+  try {
+    await page.goto('/practice');
+    await page.getByRole('button', { name: 'Recognize a sound' }).click();
+    for (let i = 0; i < 20; i++) {
+      await expect(page.locator('.response-caption')).toContainText(/the character you heard/);
+      await page.keyboard.press('K');
+      await expect(page.locator('.recognition-result')).toBeVisible();
+    }
+    await page.getByRole('button', { name: /see coaching/ }).click();
+    await expect(page.getByRole('complementary', { name: 'Block coaching' })).toBeVisible();
+    await page.getByRole('button', { name: 'Finish for now' }).click();
+    const weeks = page.locator('.practice-weeks');
+    await weeks.getByText('Last four weeks · 1 day of guided practice').click();
+    await expect(weeks.locator('li').last()).toContainText('1 recognition · 0 copying');
+  } finally {
+    fixture.close();
+  }
+});

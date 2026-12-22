@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { contrasts, dailyPlan, practiceWeeks } from './curriculum';
-import type { CharacterEstimate } from './types';
+import { blockCoaching, contrasts, dailyPlan, practiceWeeks } from './curriculum';
+import type { Summary, CharacterEstimate } from './types';
 const estimate = {
   mean: 0.6,
   lower: 0.3,
@@ -89,4 +89,47 @@ test('four local weeks count distinct dates, not blocks or elapsed hours', () =>
   assert.equal(gap(day(7)), 7);
   assert.equal(gap(day(40)), 40);
   assert.equal(gap(null), null);
+});
+
+test('coaching separates help, recurring mistakes and transfer; checks and manual work are excluded', () => {
+  const base: Summary = {
+    recognition: { assisted: 0, assistedCorrect: 0, correct: 4, missed: '', replays: 0 },
+    kind: 'Recognition',
+    attempt: 1,
+    finalAccuracy: 1,
+    gaps: 0,
+    source: 'guided',
+    completed: true,
+    interrupted: null,
+    targets: 4,
+    reason: '',
+    pace: '',
+    decision: '',
+    qualifying: false,
+    details: [],
+  };
+  const chars = [
+    { ...k, recognition: { ...estimate, confusions: [{ response: 'M', count: 5 }] } },
+    { ...k, symbol: 'M' },
+  ];
+  const coach = (patch: Partial<Summary>) => blockCoaching({ ...base, ...patch }, chars, 'meaning');
+  for (const patch of [
+    { source: 'tool' },
+    { completed: false },
+    { interrupted: 'stop' },
+    { kind: 'Check' },
+    { kind: 'Entry' },
+  ])
+    assert.equal(coach(patch), null);
+  assert.equal(coach({})?.action, 'head');
+  const missed = { ...base.recognition!, missed: 'K', correct: 3 };
+  assert.deepEqual(coach({ recognition: missed })?.action, { pair: 'KM' });
+  assert.equal(coach({ recognition: { ...missed, missed: 'M' } })?.action, 'plan');
+  assert.match(
+    coach({ targets: 0, recognition: { ...missed, assisted: 4, correct: 0 } })!.note,
+    /No independent/,
+  );
+  const copying = { recognition: null, kind: 'Copying', attempt: 0.75 };
+  assert.match(coach(copying)!.note, /Editing/);
+  assert.match(coach({ ...copying, gaps: 2 })!.note, /2 catch-up gaps/);
 });

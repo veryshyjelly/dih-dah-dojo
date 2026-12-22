@@ -1,5 +1,5 @@
 import { DailyPlan } from './DailyPlan';
-import type { Goal } from './curriculum';
+import { blockCoaching, type Goal, type FollowUp } from './curriculum';
 import { Home } from './Home';
 import { BackupControls } from './BackupControls';
 import { CallsignProgress } from './CallsignProgress';
@@ -584,6 +584,18 @@ export default function App() {
       notify(error);
     }
   }
+  async function followUp(action: FollowUp) {
+    await training.leave();
+    if (typeof action === 'object')
+      return start('recognition', 'tool', {
+        characters: action.pair,
+        contrast: true,
+        c: snapshot.recognitionC,
+      });
+    if (action === 'plan') return navigate('practice');
+    if (action === 'radio') return navigate('callsigns', '?path=qso');
+    return navigate('words', action === 'head' ? '?mode=messages&path=head' : '');
+  }
   function beginFresh() {
     window.dispatchEvent(new Event('dojo-navigation'));
     setHeard([]);
@@ -752,6 +764,12 @@ export default function App() {
             training={training}
             session={session}
             profile={profile}
+            coaching={
+              session.summary && session.sync === 'Synced' && progress
+                ? blockCoaching(session.summary, progress.characters, goal)
+                : null
+            }
+            onFollowUp={(action) => void followUp(action)}
             onClose={() => void training.leave()}
             onRepeat={() => void training.leave().then(beginFresh)}
             onSignin={() => setSignin(true)}
@@ -1487,6 +1505,8 @@ function CharacterPicker({
   );
 }
 function TrainingScreen({
+  coaching,
+  onFollowUp,
   training,
   session,
   profile,
@@ -1496,6 +1516,8 @@ function TrainingScreen({
   onRetry,
   syncing,
 }: {
+  coaching: ReturnType<typeof blockCoaching>;
+  onFollowUp: (action: FollowUp) => void;
   training: Training;
   session: TrainingView;
   profile: InputProfile;
@@ -1703,7 +1725,11 @@ function TrainingScreen({
               </Button>
               <Button secondary onClick={() => training.hold()}>
                 {session.held ? <Play size={16} /> : <Pause size={16} />}{' '}
-                {session.held ? 'Resume countdown' : 'Hold this moment'}
+                {session.held
+                  ? 'Resume countdown'
+                  : coaching
+                    ? 'Hold this moment · see coaching'
+                    : 'Hold this moment'}
               </Button>
               <span>
                 {session.held
@@ -1730,6 +1756,16 @@ function TrainingScreen({
             Finish for now <Square size={13} />
           </button>
         </div>
+        {coaching && (session.phase === 'finished' || session.held) && (
+          <aside className="pair-practice" aria-label="Block coaching">
+            <span className="eyebrow">Next time</span>
+            <h3>{coaching.title}</h3>
+            <p>{coaching.note}</p>
+            <Button secondary onClick={() => onFollowUp(coaching.action)}>
+              {coaching.label} <ArrowUpRight size={16} />
+            </Button>
+          </aside>
+        )}
         <p className="fine-print">
           {summary?.targets ?? 0} independent targets · latency includes typing · timing estimated
         </p>

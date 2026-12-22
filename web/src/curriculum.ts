@@ -1,4 +1,4 @@
-import type { Progress, Snapshot } from './types';
+import type { Progress, Snapshot, Summary } from './types';
 export type Goal = 'fluency' | 'meaning' | 'radio';
 type Mode = Snapshot['nextMode'];
 export function dailyPlan(
@@ -97,5 +97,90 @@ export function practiceWeeks(data: Pick<Progress, 'recentGuided' | 'lastGuided'
     weeks,
     active: weeks.reduce((n, w) => n + w.days.size, 0),
     gap: last.length ? today - localDay(new Date(Math.max(...last))) : null,
+  };
+}
+
+export type FollowUp = 'plan' | 'words' | 'head' | 'radio' | { pair: string };
+type Coaching = { title: string; note: string; label: string; action: FollowUp };
+export function blockCoaching(
+  block: Summary,
+  characters: Progress['characters'],
+  goal: Goal,
+): Coaching | null {
+  if (
+    !block.completed ||
+    block.interrupted ||
+    block.source !== 'guided' ||
+    !['Recognition', 'Copying'].includes(block.kind)
+  )
+    return null;
+  const plan = { action: 'plan', label: 'Back to today’s plan' } as const;
+  const result = block.recognition;
+  if (result) {
+    if (!block.targets)
+      return {
+        ...plan,
+        title: 'Let the examples settle',
+        note: 'No independent answers this time. Try the same sounds on another day before listening to examples.',
+      };
+    const pair = contrasts(characters).find((p) => p.count && result.missed.includes(p.sounds[0]));
+    if (pair)
+      return {
+        action: { pair: pair.sounds },
+        label: `Compare ${pair.sounds[0]} and ${pair.sounds[1]}`,
+        title: 'Listen for the difference',
+        note: `${pair.reason} Compare the two rhythms in an optional manual drill. It won’t change your guided targets.`,
+      };
+    if (result.missed || result.replays || result.assisted)
+      return {
+        ...plan,
+        title: 'Try a fresh listen',
+        note: result.missed
+          ? `Start with ${result.missed[0]} in mind. Listen to the whole sound, then let the next one start fresh. You don’t need to speed up.`
+          : `You got ${result.correct} of ${block.targets} independent answers right. Leave a gap before trying the sounds again without examples or replays.`,
+      };
+  } else {
+    if (block.gaps)
+      return {
+        ...plan,
+        title: 'Rejoin on the next sound',
+        note: `You used ${block.gaps} catch-up ${block.gaps === 1 ? 'gap' : 'gaps'}. Leave a missed character behind instead of holding it in memory while the next one plays.`,
+      };
+    if (
+      block.attempt !== null &&
+      block.finalAccuracy !== null &&
+      block.finalAccuracy > block.attempt
+    )
+      return {
+        ...plan,
+        title: 'Keep the rhythm',
+        note: 'Editing improved your final copy. On the next block, try waiting until a natural pause to make corrections.',
+      };
+    if (block.attempt === null || block.attempt < 1)
+      return {
+        ...plan,
+        title: 'Listen in short groups',
+        note: 'Try holding one short group in mind. If you lose your place, rejoin at the next gap rather than chasing the last sound.',
+      };
+  }
+  if (goal === 'radio')
+    return {
+      title: 'Listen for a caller',
+      note: 'Follow one station from its call through the signal report. The exchange is separate from guided practice.',
+      label: 'Try a radio contact',
+      action: 'radio',
+    };
+  if (goal === 'meaning')
+    return {
+      title: 'Listen for meaning',
+      note: 'Let one phrase finish, picture it, then check what you remember without typing along.',
+      label: 'Try head copy',
+      action: 'head',
+    };
+  return {
+    title: 'Join the sounds',
+    note: 'Try hearing a short word as one rhythm. This is a separate exercise, not a promotion.',
+    label: 'Explore short words',
+    action: 'words',
   };
 }
