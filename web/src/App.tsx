@@ -77,7 +77,7 @@ const MessagePractice = lazy(() =>
     })),
 );
 const empty: Snapshot = {
-  policy: 'cw-policy-v1.2',
+  policy: 'cw-policy-v1.3',
   introduced: '',
   entryComplete: false,
   recognitionC: 20,
@@ -222,6 +222,7 @@ export default function App() {
   const [known, setKnown] = useState('');
   const [lesson, setLesson] = useState(false);
   const [heard, setHeard] = useState<string[]>([]);
+  const [playingLesson, setPlayingLesson] = useState('');
   const [engine] = useState(() => new EngineClient());
   const revision = useRef(0);
   const epoch = useRef('');
@@ -262,6 +263,7 @@ export default function App() {
     const pop = () => {
       window.dispatchEvent(new Event('dojo-navigation'));
       cancelPreview();
+      setLesson(false);
       void training.leave().then(async () => {
         await audio.stop();
         setRoute(routeFromPath());
@@ -301,6 +303,7 @@ export default function App() {
         return;
       }
       if (session.phase === 'summary') {
+        if (event.target instanceof HTMLButtonElement && ['Enter', ' '].includes(event.key)) return;
         if (event.key === ' ') {
           event.preventDefault();
           training.hold();
@@ -552,8 +555,11 @@ export default function App() {
       if (source === 'guided') {
         await profileAction('begin');
       } else if (source === 'demo') {
+        if (userRef.current) return;
         await engine.call('load', new Uint8Array());
+        if (heard.length) await engine.call('initial_disclosure', heard.join(''), Date.now());
       }
+      window.scrollTo(0, 0);
       setRoute('practice');
       history.pushState({}, '', '/practice');
       await training.start({
@@ -566,34 +572,36 @@ export default function App() {
       notify(error);
     }
   }
-  async function beginFresh() {
-    if (!userRef.current) {
-      setSignin(true);
-      return;
-    }
+  function beginFresh() {
+    window.dispatchEvent(new Event('dojo-navigation'));
     setHeard([]);
+    setPlayingLesson('');
     setLesson(true);
   }
+  function closeLesson() {
+    cancelPreview();
+    setLesson(false);
+    void audio.stop();
+  }
   async function hearLesson(symbol: string) {
+    const generation = ++previewGeneration.current;
+    const current = () => generation === previewGeneration.current;
+    setPlayingLesson(symbol);
     try {
-      setPreview(`Listening to ${symbol}`);
-      const sound = await audio.play({
-        text: symbol,
-        c: 20,
-        e: 20,
-        rescue: false,
-      });
-      if (await sound.finished) return;
+      const sound = await audio.play({ text: symbol, c: 20, e: 20, rescue: false }, current);
+      if ((await sound.finished) || !current()) return;
       setHeard((old) => [...new Set([...old, symbol])]);
-      setPreview('Ready to listen');
     } catch (error) {
-      notify(error);
+      if (current()) notify(error);
+    } finally {
+      if (current()) setPlayingLesson('');
     }
   }
   async function finishLesson() {
+    closeLesson();
+    if (!user) return start('recognition', 'demo');
     try {
       await profileAction('bootstrap', { known: 'KM', taught: true });
-      setLesson(false);
       await start();
     } catch (error) {
       notify(error);
@@ -733,6 +741,7 @@ export default function App() {
             session={session}
             profile={profile}
             onClose={() => void training.leave()}
+            onRepeat={() => void training.leave().then(beginFresh)}
             onSignin={() => setSignin(true)}
             onRetry={() => void syncOutbox()}
             syncing={syncing}
@@ -746,7 +755,7 @@ export default function App() {
                     ? snapshot.entryComplete
                       ? start()
                       : navigate('practice')
-                    : start('recognition', 'demo'))
+                    : beginFresh())
                 }
                 onTools={() => void navigate('tools')}
                 onPractice={() => void navigate('practice')}
@@ -793,20 +802,17 @@ export default function App() {
                     </div>
                     {!user ? (
                       <div className="welcome-card">
-                        <Headphones size={33} />
-                        <h2>Make this your space.</h2>
+                        <span className="eyebrow">FREE LESSON · K &amp; M</span>
+                        <h2>Meet your first two sounds.</h2>
                         <p>
-                          Sign in to find your starting point, train at your pace, and take your
-                          progress with you.
+                          Listen to K and M, then identify five sounds in a mixed order. No account
+                          needed.
                         </p>
-                        <Button onClick={() => setSignin(true)}>
-                          Start your learning journey <ArrowRight size={17} />
+                        <Button onClick={beginFresh}>
+                          Try five sounds first <Play size={15} />
                         </Button>
-                        <button
-                          className="text-button"
-                          onClick={() => void start('recognition', 'demo')}
-                        >
-                          Try five sounds first <Play size={14} />
+                        <button className="text-button" onClick={() => setSignin(true)}>
+                          Sign in for adaptive practice <ArrowRight size={16} />
                         </button>
                       </div>
                     ) : loading ? (
@@ -816,17 +822,13 @@ export default function App() {
                     ) : !snapshot.entryComplete ? (
                       <div className="onboarding">
                         <Pill tone="green">A GOOD PLACE TO BEGIN</Pill>
-                        <h2>
-                          Every good ear
-                          <br />
-                          starts somewhere.
-                        </h2>
+                        <h2>Choose a starting point.</h2>
                         <p>
                           New to Morse? Start with two contrasting sounds. Already know a little?
                           We’ll listen together to find your starting point.
                         </p>
                         <div className="button-row">
-                          <Button onClick={() => void beginFresh()}>
+                          <Button onClick={beginFresh}>
                             I’m starting fresh <ArrowRight size={16} />
                           </Button>
                           <Button secondary onClick={() => void start('placement')}>
@@ -847,11 +849,17 @@ export default function App() {
                         <div className="continue-card">
                           <div>
                             <Pill tone="green">ADAPTIVE PRACTICE</Pill>
-                            <h2>A rhythm of your own.</h2>
+                            <h2>
+                              {snapshot.nextMode === 'recognition'
+                                ? 'Recognize one sound at a time.'
+                                : 'Copy a continuous stream.'}
+                            </h2>
                             <p>
-                              Recognition, copying, and a little review.
+                              {snapshot.nextMode === 'recognition'
+                                ? `Listen for the whole character. You have ${snapshot.timeout} seconds after each sound.`
+                                : 'Type what you hear. If you miss one, rejoin at the next sound.'}
                               <br />
-                              Around ten minutes, at a pace that follows you.
+                              {progress && <ReviewHint data={progress} />}
                             </p>
                             <Button onClick={() => void start()}>
                               Continue training <ArrowRight size={18} />
@@ -859,10 +867,20 @@ export default function App() {
                           </div>
                           <div className="pace-orbit">
                             <span>
-                              {snapshot.copyingC}
-                              <small> / {snapshot.copyingE}</small>
+                              {snapshot.nextMode === 'recognition' ? (
+                                snapshot.recognitionC
+                              ) : (
+                                <>
+                                  {snapshot.copyingC}
+                                  <small> / {snapshot.copyingE}</small>
+                                </>
+                              )}
                             </span>
-                            <label>character / overall WPM</label>
+                            <label>
+                              {snapshot.nextMode === 'recognition'
+                                ? 'character WPM'
+                                : 'character / overall WPM'}
+                            </label>
                             <i>YOUR NEXT AUTOMATIC PACE</i>
                           </div>
                         </div>
@@ -1302,7 +1320,7 @@ export default function App() {
             className="text-button"
             onClick={() => {
               setSignin(false);
-              void start('recognition', 'demo');
+              beginFresh();
             }}
           >
             Try five sounds first <ArrowRight size={14} />
@@ -1310,37 +1328,49 @@ export default function App() {
         </Modal>
       )}
       {lesson && (
-        <Modal
-          title="Two sounds. A beginning."
-          onClose={() => {
-            setLesson(false);
-            void audio.stop();
-          }}
-        >
+        <Modal title="Listen to K and M." className="first-lesson" onClose={closeLesson}>
           <p>
-            Listen to each character as a whole sound. You don’t need to count the dots and dashes.
+            Play both sounds. K has a quick beat in the middle. M has two even, longer beats. Listen
+            for the rhythm as a whole.
           </p>
           <div className="lesson-cards">
             {['K', 'M'].map((c) => (
               <button
                 key={c}
+                aria-label={`Listen to ${c}`}
+                disabled={!!playingLesson}
                 onClick={() => void hearLesson(c)}
                 className={heard.includes(c) ? 'heard' : ''}
               >
                 <strong>{c}</strong>
                 <span>
-                  <Play size={14} /> Listen {heard.includes(c) && <Check size={14} />}
+                  <Play size={14} />{' '}
+                  {playingLesson === c ? 'Playing' : heard.includes(c) ? 'Again' : 'Listen'}{' '}
+                  {heard.includes(c) && <Check size={14} />}
                 </span>
               </button>
             ))}
           </div>
-          <p className="fine-print">
-            These first repetitions are assisted. Independent evidence comes with time and a little
-            space.
+          <p aria-live="polite">
+            {profile === 'touch' ? 'Tap' : 'Type'} K or M after each sound. The same letter can come
+            up again.{' '}
+            {user ? 'Early repetitions are assisted.' : 'This five-sound lesson isn’t saved.'}
           </p>
-          <Button disabled={heard.length < 2} onClick={() => void finishLesson()}>
-            I’ve heard both. Let’s begin. <ArrowRight size={15} />
+          <Button
+            disabled={heard.length < 2 || !!playingLesson}
+            onClick={() => void finishLesson()}
+          >
+            {user ? 'I’ve heard both. Let’s begin.' : 'Start five sounds'} <ArrowRight size={15} />
           </Button>
+          {!user && heard.length === 0 && (
+            <button
+              className="text-button"
+              disabled={!!playingLesson}
+              onClick={() => void finishLesson()}
+            >
+              I know K and M. Skip examples
+            </button>
+          )}
         </Modal>
       )}
       {help && (
@@ -1429,6 +1459,7 @@ function TrainingScreen({
   session,
   profile,
   onClose,
+  onRepeat,
   onSignin,
   onRetry,
   syncing,
@@ -1437,6 +1468,7 @@ function TrainingScreen({
   session: TrainingView;
   profile: InputProfile;
   onClose: () => void;
+  onRepeat: () => void;
   onSignin: () => void;
   onRetry: () => void;
   syncing: boolean;
@@ -1522,13 +1554,25 @@ function TrainingScreen({
   if (session.phase === 'summary' || session.phase === 'finished')
     return (
       <section className="page summary-page">
-        <span className="eyebrow">A LITTLE PRACTICE, KEPT</span>
-        <h1>{summary?.interrupted ? 'A pause in the story.' : 'That’s a little more fluent.'}</h1>
-        <p>
-          {session.phase === 'finished'
-            ? 'Your completed observations stay with you.'
-            : 'Take a moment. Notice what felt a little easier.'}
-        </p>
+        <span className="eyebrow">
+          {session.mode === 'recognition' ? 'RECOGNITION' : 'COPYING'} · SESSION REPORT
+        </span>
+        <h1>
+          {summary?.interrupted
+            ? 'Practice interrupted.'
+            : summary?.completed
+              ? 'Round complete.'
+              : 'Round ended early.'}
+        </h1>
+        {summary?.recognition && (
+          <p>
+            {summary.recognition.missed
+              ? `Listen again to ${[...summary.recognition.missed].join(', ')}. Focus on the whole rhythm before answering.`
+              : summary.targets || summary.recognition.assisted
+                ? 'Try the same sounds another day without hearing examples first.'
+                : 'No completed answers to review yet.'}
+          </p>
+        )}
         <div className="summary-status">
           <Pill tone={summary?.interrupted ? 'red' : 'green'}>
             {summary?.interrupted
@@ -1545,16 +1589,47 @@ function TrainingScreen({
           </span>
         </div>
         <div className="summary-grid">
-          <article>
-            <span className="eyebrow">YOUR FIRST ATTEMPT</span>
-            <strong>{percent(summary?.attempt)}</strong>
-            <p>The original answers, including corrections.</p>
-          </article>
-          <article>
-            <span className="eyebrow">YOUR FINAL COPY</span>
-            <strong>{percent(summary?.finalAccuracy)}</strong>
-            <p>The transcript you left at the end.</p>
-          </article>
+          {summary?.recognition ? (
+            <>
+              <article>
+                <span className="eyebrow">INDEPENDENT</span>
+                <strong>
+                  {summary.targets ? `${summary.recognition.correct}/${summary.targets}` : '—'}
+                </strong>
+                <p>
+                  {summary.targets
+                    ? `${percent(summary.attempt)} correct without help.`
+                    : 'No independent answers yet.'}
+                </p>
+              </article>
+              <article>
+                <span className="eyebrow">ASSISTED</span>
+                <strong>
+                  {summary.recognition.assisted
+                    ? `${summary.recognition.assistedCorrect}/${summary.recognition.assisted}`
+                    : '—'}
+                </strong>
+                <p>
+                  Practice with help. Separate from independent accuracy.{' '}
+                  {summary.recognition.replays > 0 &&
+                    `Replay requests: ${summary.recognition.replays} (not answers).`}
+                </p>
+              </article>
+            </>
+          ) : (
+            <>
+              <article>
+                <span className="eyebrow">YOUR FIRST ATTEMPT</span>
+                <strong>{percent(summary?.attempt)}</strong>
+                <p>The original answers, including corrections.</p>
+              </article>
+              <article>
+                <span className="eyebrow">YOUR FINAL COPY</span>
+                <strong>{percent(summary?.finalAccuracy)}</strong>
+                <p>The transcript you left at the end.</p>
+              </article>
+            </>
+          )}
         </div>
         <div className="result-notes">
           <div>
@@ -1563,8 +1638,14 @@ function TrainingScreen({
           </div>
           <div>
             <span className="eyebrow">WHAT HAPPENS NEXT</span>
-            <p>{summary?.decision}</p>
-            <p>{summary?.reason}</p>
+            {session.source === 'demo' ? (
+              <p>Repeat the pair here, or sign in to start a guided session with spaced review.</p>
+            ) : (
+              <>
+                <p>{summary?.decision}</p>
+                <p>{summary?.reason}</p>
+              </>
+            )}
             {!!summary?.gaps && <Pill>{summary.gaps} catch-up gaps · assisted</Pill>}
             {summary?.interrupted && <p className="technical-note">{summary.interrupted}</p>}
           </div>
@@ -1599,9 +1680,14 @@ function TrainingScreen({
               sync
             </Button>
           ) : session.source === 'demo' ? (
-            <Button onClick={onSignin}>
-              Make this your daily practice <ArrowRight size={16} />
-            </Button>
+            <>
+              <Button onClick={onRepeat}>
+                <RotateCcw size={16} /> Practice K and M again
+              </Button>
+              <Button secondary onClick={onSignin}>
+                Sign in for guided practice <ArrowRight size={16} />
+              </Button>
+            </>
           ) : null}
           <button className="text-button" onClick={onClose}>
             Finish for now <Square size={13} />
@@ -1712,7 +1798,9 @@ function TrainingScreen({
                 {session.answer
                   ? `Response: ${session.answer}`
                   : session.phase === 'waiting'
-                    ? 'Type the character you heard.'
+                    ? profile === 'touch'
+                      ? 'Tap the character you heard.'
+                      : 'Type the character you heard.'
                     : 'Let the sound find its shape.'}
               </p>
               <div className="recognition-feedback" aria-live="polite">
@@ -1740,14 +1828,19 @@ function TrainingScreen({
                   <small>
                     {session.trial?.assisted
                       ? 'Assisted repetition · separate from independent evidence'
-                      : 'Your first answer. No second guessing needed.'}
+                      : session.source === 'demo'
+                        ? 'K or M · listen for the rhythm'
+                        : 'Your first answer. No second guessing needed.'}
                   </small>
                 )}
               </div>
             </div>
             {profile === 'touch' && (
               <div className="response-keyboard" aria-label="Recognition response keys">
-                {['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM', '1234567890', '.,?/=+'].map((row) => (
+                {(session.source === 'demo'
+                  ? ['KM']
+                  : ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM', '1234567890', '.,?/=+']
+                ).map((row) => (
                   <div key={row}>
                     {row.split('').map((c) => (
                       <button

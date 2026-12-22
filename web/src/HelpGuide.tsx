@@ -107,11 +107,38 @@ export function HelpGuide({
         </div>
         <div className="help-details">
           <details>
+            <summary>What should I practice next?</summary>
+            <p>
+              <strong>First sounds.</strong> Listen to K and M, then try the mixed round. If you get
+              stuck, hear the sound again. On a later visit, skip the examples and try to recall it
+              first.
+            </p>
+            <p>
+              <strong>Continuous copying.</strong> When individual rhythms feel familiar, try short
+              groups. If you can hear each character but fall behind, reduce the overall speed in
+              Tools to add space between characters without stretching their rhythms.
+            </p>
+            <p>
+              <strong>Words and meaning.</strong> Select letters you know in Words. Try short words,
+              then a new phrase. Listen for one detail before you copy the entire phrase. For radio
+              exchanges, practice callsigns and prosigns separately.
+            </p>
+            <p>
+              Try unfamiliar material on another day at the same speed. That is a better comparison
+              than repeating one example until you remember it.
+            </p>
+          </details>
+          <details>
             <summary>How progress is counted</summary>
             <p>
-              Attempt accuracy keeps the original answers; final accuracy includes tail corrections.
-              Replays are assisted. Latency includes typing. Introduced characters are not
-              automatically mastered.
+              Recognition separates independent answers from practice with help. After an example or
+              correction, the same character stays assisted until at least a minute and five other
+              character trials have passed. A replay request is not an answer.
+            </p>
+            <p>
+              In copying, attempt accuracy keeps the original answers; final accuracy includes tail
+              corrections. Latency includes typing. Introduced characters are not automatically
+              mastered.
             </p>
           </details>
           <details>

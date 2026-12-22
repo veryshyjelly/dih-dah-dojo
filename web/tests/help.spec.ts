@@ -23,7 +23,7 @@ test('guide groups shortcuts and keeps the title and actions in view in both the
       await page.goto('/');
       const dialog = await openGuide(page);
       await expect(dialog.locator('.help-shortcuts > div')).toHaveCount(5);
-      await expect(dialog.locator('details')).toHaveCount(3);
+      await expect(dialog.locator('details')).toHaveCount(4);
       await expect(dialog.locator('details[open]')).toHaveCount(0);
       await expect(dialog.getByRole('button', { name: 'Close dialog' })).toBeInViewport();
       await expect(dialog.getByRole('button', { name: 'Got it' })).toBeInViewport();
@@ -80,7 +80,8 @@ test('help pauses recognition and Escape dismisses only the guide', async ({ pag
   await page.getByRole('slider', { name: 'Volume', exact: true }).fill('0');
   await page.getByRole('button', { name: 'Practice', exact: true }).click();
   await page.getByRole('button', { name: 'Try five sounds first' }).click();
-  await expect(page.locator('.response-caption')).toContainText('Type the character');
+  await page.getByRole('button', { name: /Skip examples/ }).click();
+  await expect(page.locator('.response-caption')).toContainText(/(?:Type|Tap) the character/);
   const dialog = await openGuide(page);
   await expect(dialog.getByText('Practice stays paused until you resume.')).toBeVisible();
   await page.keyboard.press('F5');
@@ -96,7 +97,7 @@ test('help pauses recognition and Escape dismisses only the guide', async ({ pag
   await expect(page.getByRole('heading', { name: 'No rush.' })).toBeVisible();
   await expect(page.getByText('Demo complete · no account data saved')).not.toBeVisible();
   await page.getByRole('button', { name: 'I’m ready' }).click();
-  await expect(page.locator('.response-caption')).toContainText('Type the character');
+  await expect(page.locator('.response-caption')).toContainText(/(?:Type|Tap) the character/);
   await page.keyboard.press('3');
   await expect(page.locator('.response-caption')).toHaveText('Response: 3');
   await page.getByRole('button', { name: 'Finish practice', exact: true }).click();
@@ -108,7 +109,7 @@ test('reading help holds a saved summary without changing its evidence', async (
   try {
     await page.goto('/practice');
     await page.getByRole('button', { name: 'Recognize a sound' }).click();
-    await expect(page.locator('.response-caption')).toContainText('Type the character');
+    await expect(page.locator('.response-caption')).toContainText(/(?:Type|Tap) the character/);
     await page.keyboard.press('K');
     await expect(page.getByText('Your answer', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Finish practice', exact: true }).click();

@@ -22,6 +22,13 @@ export type Snapshot = {
   };
 };
 export type Summary = {
+  recognition: {
+    correct: number;
+    assisted: number;
+    assistedCorrect: number;
+    replays: number;
+    missed: string;
+  } | null;
   attempt: number | null;
   finalAccuracy: number | null;
   targets: number;

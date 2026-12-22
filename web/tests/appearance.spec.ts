@@ -76,9 +76,10 @@ test('changing appearance during recognition preserves the response window and c
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/practice');
   await page.getByRole('button', { name: 'Try five sounds first' }).click();
-  await expect(page.locator('.response-caption')).toContainText('Type the character');
+  await page.getByRole('button', { name: /Skip examples/ }).click();
+  await expect(page.locator('.response-caption')).toContainText(/(?:Type|Tap) the character/);
   await page.getByRole('button', { name: 'Switch to dark mode' }).click();
-  await expect(page.locator('.response-caption')).toContainText('Type the character');
+  await expect(page.locator('.response-caption')).toContainText(/(?:Type|Tap) the character/);
   await page.keyboard.press('3');
   await expect(page.locator('.response-caption')).toHaveText('Response: 3');
   await page.waitForTimeout(350);

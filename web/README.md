@@ -4,6 +4,19 @@ The public studio is at https://dojo.veryshyjelly.in. The new Worker serves the 
 server functions, credentials, or account database. Public listening tools and the
 five-sound demo work without sign-in. Guided training requires an account.
 
+The home signal player uses the same renderer and reference patterns as the
+sound library. Select one of seven samples and a speed (10–30 WPM), then press
+Play. The preview is unscored and does not change saved speed settings. Its
+visual sweep illustrates relative timing, not measured audio output latency.
+
+The first lesson introduces K and M at 20 WPM. Hear both or skip the examples
+before the guest round. With examples, this is assisted practice, not a test
+of independent retention. Guests can repeat without writing guided progress.
+See [practice selection and verification](../docs/policy.md) for the v1.3
+sampling change. Rebuild WASM for **both** server and browser. Roll out the
+server first: earlier servers do not understand the v1.3 policy tag or the
+appended replay-finish event. Previously valid v1.2 packets remain readable.
+
 ## Develop
 
 Use Rust 1.94+, Node 22.23+ and the committed lockfiles. Install the Rust WASM

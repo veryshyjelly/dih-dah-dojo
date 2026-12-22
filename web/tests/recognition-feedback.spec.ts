@@ -41,14 +41,15 @@ test.beforeEach(async ({ page }) => {
 
 async function startDemo(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Find your rhythm', exact: true }).click();
+  await page.getByRole('button', { name: 'Start practicing', exact: true }).click();
+  await page.getByRole('button', { name: /Skip examples/ }).click();
 }
 
 test('accepted responses show expected feedback without a half-second pre-feedback pause', async ({
   page,
 }) => {
   await startDemo(page);
-  await expect(page.locator('.response-caption')).toContainText('Type the character');
+  await expect(page.locator('.response-caption')).toContainText(/(?:Type|Tap) the character/);
   await page.waitForFunction(() => (window as any).feedbackProbe.finished);
   const elapsed = await page.evaluate(
     () =>
@@ -102,7 +103,7 @@ test('an early response waits for playback and engine acceptance before disclosu
 
 test('a delayed answer from before pause cannot replace the paused trial', async ({ page }) => {
   await startDemo(page);
-  await expect(page.locator('.response-caption')).toContainText('Type the character');
+  await expect(page.locator('.response-caption')).toContainText(/(?:Type|Tap) the character/);
   await page.waitForFunction(() => (window as any).feedbackProbe.finished);
   await page.evaluate(() => {
     (window as any).feedbackProbe.delay = 1000;
@@ -117,7 +118,7 @@ test('a delayed answer from before pause cannot replace the paused trial', async
     (window as any).feedbackProbe.delay = 0;
   });
   await page.getByRole('button', { name: 'I’m ready', exact: true }).click();
-  await expect(page.locator('.response-caption')).toContainText('Type the character');
+  await expect(page.locator('.response-caption')).toContainText(/(?:Type|Tap) the character/);
   await page.keyboard.press('4');
   await expect(page.locator('.response-caption')).toHaveText('Response: 4');
   await expect(page.getByText('Expected character', { exact: true })).toBeVisible();

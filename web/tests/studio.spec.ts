@@ -57,7 +57,8 @@ test('recognition uses the real Rust worklet, keeps digit responses visible and 
   await page.getByRole('slider', { name: 'Volume', exact: true }).fill('0');
   await page.getByRole('button', { name: 'Dih Dah Dojo home' }).click();
   await page.getByRole('button', { name: 'Start practicing', exact: true }).click();
-  await expect(page.locator('.response-caption')).toContainText('Type the character', {
+  await page.getByRole('button', { name: /Skip examples/ }).click();
+  await expect(page.locator('.response-caption')).toContainText(/(?:Type|Tap) the character/, {
     timeout: 15000,
   });
   const orb = await page.locator('.listening-orb').boundingBox();
@@ -77,7 +78,7 @@ test('recognition uses the real Rust worklet, keeps digit responses visible and 
     path: `test-results/recognition-feedback-${test.info().project.name}.png`,
     fullPage: true,
   });
-  await expect(page.locator('.response-caption')).toContainText('Type the character', {
+  await expect(page.locator('.response-caption')).toContainText(/(?:Type|Tap) the character/, {
     timeout: 15000,
   });
   await page.getByRole('button', { name: /^Pause(?: F5)?$/ }).click();
@@ -97,12 +98,13 @@ test('mobile response keys and long copying transcript stay inside the viewport'
   await page.getByRole('button', { name: 'Practice', exact: true }).click();
   await page.getByRole('button', { name: 'Touch', exact: true }).click();
   await page.getByRole('button', { name: 'Try five sounds first' }).click();
-  await expect(page.locator('.response-keyboard button')).toHaveCount(42);
-  await expect(page.locator('.response-caption')).toContainText('Type the character', {
+  await page.getByRole('button', { name: /Skip examples/ }).click();
+  await expect(page.locator('.response-keyboard button')).toHaveCount(2);
+  await expect(page.locator('.response-caption')).toContainText(/(?:Type|Tap) the character/, {
     timeout: 15000,
   });
-  await page.locator('.response-keyboard').getByRole('button', { name: '?', exact: true }).click();
-  await expect(page.locator('.response-caption')).toHaveText('Response: ?');
+  await page.locator('.response-keyboard').getByRole('button', { name: 'K', exact: true }).click();
+  await expect(page.locator('.response-caption')).toHaveText('Response: K');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     width,
   );
@@ -116,7 +118,7 @@ test('saved summary hold leaves evidence intact and reset cancellation sends no 
   try {
     await page.goto('/practice');
     await page.getByRole('button', { name: 'Recognize a sound' }).click();
-    await expect(page.locator('.response-caption')).toContainText('Type the character');
+    await expect(page.locator('.response-caption')).toContainText(/(?:Type|Tap) the character/);
     await page.keyboard.press('K');
     await expect(page.getByText('Your answer', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Finish practice', exact: true }).click();
