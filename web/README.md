@@ -17,6 +17,14 @@ sampling change. Rebuild WASM for **both** server and browser. Roll out the
 server first: earlier servers do not understand the v1.3 policy tag or the
 appended replay-finish event. Previously valid v1.2 packets remain readable.
 
+## Practice paths
+
+- **Practice → Today’s plan** uses the current keyboard or touch profile. It moves completed guided blocks to the end until the next local day. Due recognition comes before the selected focus among unfinished blocks. Focus is a session choice, not a new saved preference.
+- **Tell two sounds apart** suggests introduced pairs. A recorded substitution needs at least three occurrences. The manual round shuffles ten of each; it is practice, not a proficiency test.
+- **Words → Phrases & messages → Head copy** starts with unscored reflection and moves to one detail with choices, then a longer message without choices. Select any step. Material stays within the chosen repertoire; expanding it is explicit. Custom rounds remain available.
+- **Callsigns → Find the calling station** offers a simulated reply and RST after feedback. This rehearsal is local and unscored; there is no transmission. Optional operator rotation changes pitch and character speed, not the stored sound preferences. Timing is saved with the original call, not the tone or rehearsal.
+- **Progress → Delayed recall** compares first eligible recognition attempts on matched sounds. See the [study proposal](../docs/retention-study.md) for what would be needed to measure a training effect.
+
 ## Develop
 
 Use Rust 1.94+, Node 22.23+ and the committed lockfiles. Install the Rust WASM
