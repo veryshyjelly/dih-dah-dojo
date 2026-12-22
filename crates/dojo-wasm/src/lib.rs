@@ -943,7 +943,7 @@ impl Engine {
             json!({"symbol":c.to_string(),"introduced":self.state.profile.introduced.contains(c),"recognition":estimate(&r),"copying":estimate(&copy),
                 "due":self.state.profile.reviews.get(&c).is_some_and(|r|r.due_ms<=now as i64)})}).collect();
         view(
-            json!({"graphs":data.graphs,"characters":chars,"history":self.history.iter().rev().take(if range==progress::Range::All{usize::MAX}else if range==progress::Range::Hundred{100}else{30}).map(|r|json!({"kind":format!("{:?}",r.kind),"details":progress::history_detail(r)})).collect::<Vec<_>>()}),
+            json!({"recall":progress::delayed_recall(&self.history,now as i64),"graphs":data.graphs,"characters":chars,"history":self.history.iter().rev().take(if range==progress::Range::All{usize::MAX}else if range==progress::Range::Hundred{100}else{30}).map(|r|json!({"kind":format!("{:?}",r.kind),"details":progress::history_detail(r)})).collect::<Vec<_>>()}),
         )
     }
 }

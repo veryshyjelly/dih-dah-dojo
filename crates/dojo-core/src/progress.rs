@@ -1,8 +1,10 @@
 //! Pure presentation queries over durable records. No learner state is modified.
+mod recall;
 use crate::{
     learner::{Mode, POLICY},
     recording::{Kind, Record},
 };
+pub use recall::delayed_recall;
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Range {

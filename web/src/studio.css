@@ -390,3 +390,42 @@ main .callsign-practice .callsign-text-action {
   font-size: 13px;
   line-height: 1.5;
 }
+.recall-sheet {
+  margin-bottom: 24px;
+  padding: clamp(18px, 3vw, 32px);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 18px;
+}
+.recall-sheet h3 {
+  margin: 8px 0;
+  font-size: 24px;
+}
+.recall-windows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+  gap: 20px;
+}
+.recall-windows > div {
+  display: grid;
+  align-content: start;
+  color: var(--muted);
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.recall-windows b {
+  color: var(--theme-accent-text);
+  font: 600 14px var(--font-instrument);
+}
+.recall-windows strong {
+  color: var(--ink);
+  font-size: 19px;
+}
+.recall-sheet details {
+  margin-top: 18px;
+  color: var(--muted);
+}
+.recall-sheet summary {
+  cursor: pointer;
+  color: var(--ink);
+}

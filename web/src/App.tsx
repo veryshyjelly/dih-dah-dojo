@@ -2589,6 +2589,41 @@ function ProgressPage({
           <span>next character / overall WPM</span>
         </div>
       </div>
+      {data?.recall && (
+        <section className="recall-sheet" aria-label="Delayed recall">
+          <span className="eyebrow">Delayed recall · all blocks</span>
+          <h3>What stayed with you?</h3>
+          <p>
+            Each sound starts with its first independent answer. Compare the same sounds at the same
+            speed, using your {profile} history.
+          </p>
+          <div className="recall-windows">
+            {data.recall.map((w) => (
+              <div key={w.day}>
+                <b>Day {w.day}</b>
+                <strong>
+                  {w.returned ? `${w.correct} / ${w.returned} correct` : 'No retest yet'}
+                </strong>
+                {w.returned > 0 && (
+                  <span>
+                    Originally {w.baseline_correct} / {w.returned} correct
+                  </span>
+                )}
+                <span>
+                  {w.returned} of {w.reached} sounds retested
+                </span>
+              </div>
+            ))}
+          </div>
+          <details>
+            <summary>How these comparisons work</summary>
+            Only the first response to each sound per completed guided recognition block can count.
+            Assisted or interrupted trials are excluded. We use the first matching answer 1, 7–8 or
+            30–33 full days later under the current policy. Missing retests are not mistakes.
+            Practice in between can affect the result.
+          </details>
+        </section>
+      )}
       <div className="graph-grid">
         {data?.graphs.map((graph, i) => (
           <article className="graph-card" key={graph.title}>

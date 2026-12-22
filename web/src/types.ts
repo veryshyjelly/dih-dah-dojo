@@ -75,6 +75,13 @@ export type Graph = {
   trend: string | null;
 };
 export type Progress = {
+  recall: {
+    day: number;
+    reached: number;
+    returned: number;
+    correct: number;
+    baseline_correct: number;
+  }[];
   graphs: Graph[];
   characters: CharacterEstimate[];
   history: { kind: string; details: string[] }[];

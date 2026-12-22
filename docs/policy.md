@@ -98,3 +98,16 @@ new copied groups. Report actual trial counts, assisted exposure separately, and
 who returned. Do not infer retention from a perfect assisted lesson, typing speed
 alone, a five-item sample or a passing software suite. No human outcome study
 or physical timing measurement was performed for this change.
+
+### Descriptive delayed recall (web)
+
+Within one input profile and the current policy, anchor each symbol once at its
+first eligible guided recognition response (including omissions). Match its first
+eligible response at the baseline character WPM in elapsed-day windows [1,2),
+[7,9), [30,34). Consider only the first occurrence per symbol per completed,
+uncompromised block, excluding assisted and compromised trials. Sort by block UTC
+start; ignore future blocks. Report correct counts at both times for matched
+symbols and coverage among those old enough to enter each window. Empty windows
+are missing data. This read-only, all-history view cannot control for interim
+practice, speed changes, selective return, or the accuracy of the device clock.
+It is not a controlled retention experiment and has no effect on advancement.
