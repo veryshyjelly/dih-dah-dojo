@@ -404,7 +404,7 @@ test('a returning account recovers two K/M visits, learns U and banks R without 
         const trial = JSON.parse(engine.next_trial(at + t));
         engine.marker(1, i, 48000 + t * 48, t, 0);
         engine.marker(2, i, 52800 + t * 48, t + 100, 0);
-        engine.answer(miss ? 'Z' : trial.audio.text, t + 300);
+        engine.answer(miss && i >= 16 ? 'Z' : trial.audio.text, t + 300);
         engine.close_trial(at + t + 500, t + 500);
       }
       engine.finish(true, 32000);
@@ -426,7 +426,13 @@ test('a returning account recovers two K/M visits, learns U and banks R without 
         "UPDATE dojo_profiles SET state=$1,revision=revision+1 WHERE owner='one' AND input='keyboard'",
         [empty],
       );
+    // Old success, then a failed eligible block at exactly the same level.
+    assert.equal((await block(-2)).path.earned, 1);
+    assert.equal((await block(-1, undefined, true)).path.earned, 0);
+    assert.equal((await action('begin')).path.earned, 0);
     assert.equal((await block(0)).path.earned, 1);
+    await oldBegin();
+    assert.equal((await action('begin')).path.earned, 1);
     await oldBegin();
     assert.equal((await block(1)).path.earned, 1);
     await oldBegin();
@@ -444,7 +450,7 @@ test('a returning account recovers two K/M visits, learns U and banks R without 
     assert.equal((await action('begin')).path.next, 'R');
     assert.equal((await block(4, 'R', true)).introduced, 'KMUR');
     assert.equal((await action('begin')).path.earned, 0);
-    assert.equal((await request(profile)).records.length, 5);
+    assert.equal((await request(profile)).records.length, 7);
   } finally {
     engine.free();
     await pool.close();
