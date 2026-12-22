@@ -17,3 +17,18 @@ test('operators vary pitch at both preference boundaries without exceeding timin
     }
   }
 });
+import { nextChannel, channelSteps } from './radio';
+test('channel steps use pairs of exact independent copies, ignore assistance, ease after a miss and clamp both ends', () => {
+  let p = { level: 0, run: 0 };
+  for (const step of ['noise', 'fading', 'pileup', 'pileup']) {
+    p = nextChannel(p, true);
+    assert.equal(nextChannel(p, null), p);
+    p = nextChannel(p, true);
+    assert.equal(channelSteps[p.level], step);
+  }
+  for (const step of ['fading', 'noise', 'clean', 'clean']) {
+    p = nextChannel(nextChannel(p, true), false);
+    assert.equal(channelSteps[p.level], step);
+    assert.equal(p.run, 0);
+  }
+});

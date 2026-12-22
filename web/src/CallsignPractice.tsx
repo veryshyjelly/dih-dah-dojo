@@ -28,7 +28,7 @@ import {
 import type { EngineClient } from './engine-client';
 import type { Snapshot } from './types';
 import { audio } from './audio';
-import { operator } from './radio';
+import { operator, channelSteps, nextChannel } from './radio';
 import { QsoExchange } from './QsoExchange';
 import { LanguageStore } from './language-store';
 import type {
@@ -151,6 +151,9 @@ export function CallsignPractice({
   const [catalog, setCatalog] = useState<CallsignCatalog | null>(null);
   const [family, setFamily] = useState<CallsignFamily>('short');
   const [mode, setMode] = useState<CallsignMode>(initialQso ? 'qso' : 'call');
+  const [adaptSignal, setAdaptSignal] = useState(false);
+  const channels = useRef<CallsignItem[][]>([]);
+  const channelPosition = useRef({ level: 0, run: 0 });
   const [condition, setCondition] = useState<CallsignCondition>('clean');
   const [c, setC] = useState(Math.max(12, snapshot.copyingC || 20));
   const [e, setE] = useState(Math.min(snapshot.copyingC || 20, snapshot.copyingE || 5));
@@ -318,6 +321,18 @@ export function CallsignPractice({
     setReferencePlaying(null);
     try {
       await audio.stop();
+      // Prepare canonical items under the same seed so condition changes never
+      // alter the caller or mutate a recorded item ID. Reviews use stored IDs.
+      const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+      const generate = (condition: CallsignCondition) =>
+        engine.json<CallsignItem[]>(
+          'callsign_generate',
+          JSON.stringify({ seed, count, family, mode, condition }),
+        );
+      const variants =
+        adaptSignal && !review && mode !== 'pileup'
+          ? await Promise.all(channelSteps.map(generate))
+          : [];
       const prepared =
         review && reviewItems.length
           ? await Promise.all(
@@ -352,19 +367,12 @@ export function CallsignPractice({
                 ).item;
               }),
             )
-          : await engine.json<CallsignItem[]>(
-              'callsign_generate',
-              JSON.stringify({
-                seed: crypto.getRandomValues(new Uint32Array(1))[0],
-                count,
-                family,
-                mode,
-                condition: mode === 'pileup' ? 'pileup' : condition,
-              }),
-            );
+          : (variants[0] ?? (await generate(mode === 'pileup' ? 'pileup' : condition)));
       if (!current(token)) return;
       if (!prepared.length) throw new Error('No calls were prepared. Try a different round.');
       roundPace.current = { c, e: Math.min(c, e), speedMode };
+      channels.current = variants;
+      channelPosition.current = { level: 0, run: 0 };
       roundReview.current = review;
       resultsRef.current = [];
       setResults([]);
@@ -549,16 +557,20 @@ export function CallsignPractice({
       return;
     }
     let pace = t.e;
-    if (t.speedMode === 'adaptive') {
-      const first = resultsRef.current.find((result) => result.id === t.id)?.first;
-      if (first?.eligible && !t.replay && !t.revealed && !t.review && !t.interrupted) {
-        const exact =
-          first.first_exact && (first.exchange_correct === null || first.exchange_correct);
-        pace = Math.max(3, Math.min(roundPace.current.c, pace + (exact ? 1 : -1)));
-      }
+    let next = round[index + 1];
+    const first = resultsRef.current.find((result) => result.id === t.id)?.first;
+    const exact =
+      first?.eligible && !t.review && !t.interrupted && !t.replay && !t.revealed
+        ? first.first_exact === true && first.exchange_correct !== false
+        : null;
+    if (channels.current.length) {
+      channelPosition.current = nextChannel(channelPosition.current, exact);
+      next = channels.current[channelPosition.current.level][index + 1];
+    } else if (t.speedMode === 'adaptive' && exact !== null) {
+      pace = Math.max(3, Math.min(roundPace.current.c, pace + (exact ? 1 : -1)));
     }
     setIndex(index + 1);
-    updateTrial(newTrial(round[index + 1], index + 1, pace));
+    updateTrial(newTrial(next, index + 1, pace));
     setMessage('');
   }
   function finish() {
@@ -784,8 +796,10 @@ export function CallsignPractice({
                         aria-pressed={mode === value.id}
                         onClick={() => {
                           setMode(value.id);
-                          if (value.id === 'pileup') setCondition('pileup');
-                          else if (condition === 'pileup') setCondition('clean');
+                          if (value.id === 'pileup') {
+                            setAdaptSignal(false);
+                            setCondition('pileup');
+                          } else if (condition === 'pileup') setCondition('clean');
                         }}
                       >
                         <span className="callsign-mode-top">
@@ -902,7 +916,10 @@ export function CallsignPractice({
                   <button
                     className={speedMode === 'adaptive' ? 'selected' : ''}
                     aria-pressed={speedMode === 'adaptive'}
-                    onClick={() => setSpeedMode('adaptive')}
+                    onClick={() => {
+                      setAdaptSignal(false);
+                      setSpeedMode('adaptive');
+                    }}
                   >
                     <Route size={16} /> Let this round adapt
                   </button>
@@ -918,7 +935,10 @@ export function CallsignPractice({
                   <input
                     type="checkbox"
                     checked={rotate}
-                    onChange={(event) => setRotate(event.target.checked)}
+                    onChange={(event) => {
+                      setRotate(event.target.checked);
+                      if (event.target.checked) setAdaptSignal(false);
+                    }}
                   />
                   <span>
                     <strong>Rotate operators</strong>
@@ -928,9 +948,34 @@ export function CallsignPractice({
                     </small>
                   </span>
                 </label>
+                {mode !== 'pileup' && (
+                  <label className="station-rotation">
+                    <input
+                      type="checkbox"
+                      checked={adaptSignal}
+                      onChange={(event) => {
+                        setAdaptSignal(event.target.checked);
+                        if (event.target.checked) {
+                          setSpeedMode('fixed');
+                          setRotate(false);
+                          setCondition('clean');
+                        }
+                      }}
+                    />
+                    <span>
+                      <strong>Adapt signal conditions</strong>
+                      <small>
+                        Clean → noise → fading → overlapping caller. Two exact independent copies
+                        move you forward; a miss steps back. Help is neutral. Pace and tone stay
+                        fixed. Off for review.
+                      </small>
+                    </span>
+                  </label>
+                )}
                 <details className="callsign-condition-details">
                   <summary>
-                    <Layers size={17} /> Signal conditions <span>{conditionLabels[condition]}</span>
+                    <Layers size={17} /> Signal conditions{' '}
+                    <span>{adaptSignal ? 'Adaptive' : conditionLabels[condition]}</span>
                   </summary>
                   <p>
                     Clean is a good place to begin. These optional listening conditions have their
@@ -940,9 +985,10 @@ export function CallsignPractice({
                     {(Object.keys(conditionLabels) as CallsignCondition[]).map((value) => (
                       <button
                         key={value}
-                        aria-pressed={condition === value}
-                        className={condition === value ? 'selected' : ''}
+                        aria-pressed={!adaptSignal && condition === value}
+                        className={!adaptSignal && condition === value ? 'selected' : ''}
                         onClick={() => {
+                          setAdaptSignal(false);
                           setCondition(value);
                           if (value === 'pileup') setMode('pileup');
                           else if (mode === 'pileup') setMode('call');
@@ -959,7 +1005,8 @@ export function CallsignPractice({
                       <SelectedIcon size={18} /> {selectedMode.title}
                     </strong>
                     <small>
-                      {count} calls · {familyLabel(family)} · {conditionLabels[condition]}
+                      {count} calls · {familyLabel(family)} ·{' '}
+                      {adaptSignal ? 'Adaptive signal' : conditionLabels[condition]}
                     </small>
                   </div>
                   <button
@@ -1362,7 +1409,11 @@ export function CallsignPractice({
                   {trial.c} / {trial.e} WPM <small>character / effective</small>
                 </span>
                 <span>
-                  {trial.speedMode === 'adaptive' ? 'Callsign pace adapts' : 'Steady pace'}
+                  {channels.current.length
+                    ? 'Signal adapts'
+                    : trial.speedMode === 'adaptive'
+                      ? 'Callsign pace adapts'
+                      : 'Steady pace'}
                 </span>
                 <span>{trial.frequency} Hz · Timing estimated</span>
               </div>

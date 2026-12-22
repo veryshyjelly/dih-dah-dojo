@@ -10,3 +10,12 @@ export function operator(index: number, hz: number, c: number, e: number) {
     c: Math.min(60, Math.max(12, e, c + step * 2)),
   };
 }
+
+// Practice sequence, not a measured ordering of perceptual difficulty.
+export const channelSteps = ['clean', 'noise', 'fading', 'pileup'] as const;
+export function nextChannel(position: { level: number; run: number }, correct: boolean | null) {
+  if (correct === null) return position;
+  if (!correct) return { level: Math.max(0, position.level - 1), run: 0 };
+  if (position.run === 0) return { ...position, run: 1 };
+  return { level: Math.min(channelSteps.length - 1, position.level + 1), run: 0 };
+}

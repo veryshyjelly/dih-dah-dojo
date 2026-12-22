@@ -637,3 +637,42 @@ test('a simulated QSO waits for a reply, retains its RST on repeat and does not 
     fixture.close();
   }
 });
+
+test('adaptive signal uses actual generated conditions, holds on replay and eases on a miss', async ({
+  page,
+}) => {
+  const fixture = await accountFixture(page);
+  try {
+    await captureAudio(page);
+    await quickSetup(page);
+    await page.getByRole('button', { name: 'Let this round adapt' }).click();
+    await page.getByLabel(/Rotate operators/).check();
+    await page.getByLabel(/Adapt signal conditions/).check();
+    await expect(page.getByLabel(/Rotate operators/)).not.toBeChecked();
+    await expect(page.getByRole('button', { name: 'Keep a steady pace' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await page.getByRole('button', { name: 'Start callsign round' }).click();
+    for (const [i, condition] of ['clean', 'clean', 'noise', 'noise', 'clean'].entries()) {
+      await page.getByRole('button', { name: /^Play call/ }).click();
+      const replay = page.getByRole('button', { name: /^Replay call/ });
+      await expect(replay).toBeEnabled();
+      const current = () => page.evaluate(() => (window as any).callsignAudioSpecs.at(-1));
+      const sent = await current();
+      expect(sent.condition).toBe(condition);
+      expect(sent.e).toBe(60);
+      if (i === 2) {
+        await replay.click();
+        await expect(replay).toBeEnabled();
+        expect(await current()).toMatchObject({ text: sent.text, condition });
+      }
+      await page.getByLabel('Callsign you heard').fill(i === 3 ? 'ZZZ' : sent.text);
+      await page.getByRole('button', { name: /^Check call/ }).click();
+      await page.getByRole('button', { name: i === 4 ? 'Finish this round' : 'Next call' }).click();
+    }
+    await expect.poll(() => localActivityCount(page)).toBe(5);
+  } finally {
+    fixture.close();
+  }
+});
