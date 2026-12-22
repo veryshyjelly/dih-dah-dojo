@@ -1,10 +1,12 @@
+import { AutoPaddles } from './AutoPaddles';
+import type { KeyMode } from './paddles';
 import { Rhythm } from './Rhythm';
 import { useEffect, useRef, useState } from 'react';
 import { decode, maxMarks, speeds, type Mark, type Alphabet } from './keying';
 import './keying.css';
 
 // Local monitor only. No event timing depends on the audio clock or React paints.
-function sound(context: AudioContext, frequency: number, volume: number) {
+function sound(context: AudioContext, frequency: number, volume: number, duration?: number) {
   const oscillator = context.createOscillator(),
     gain = context.createGain();
   oscillator.frequency.value = frequency;
@@ -12,13 +14,18 @@ function sound(context: AudioContext, frequency: number, volume: number) {
   oscillator.connect(gain).connect(context.destination);
   oscillator.start();
   gain.gain.setTargetAtTime(volume * 0.002, context.currentTime, 0.002);
-  oscillator.stop(context.currentTime + 4);
+  if (duration) {
+    const end = context.currentTime + duration / 1000;
+    gain.gain.setTargetAtTime(0, end - 0.005, 0.001);
+    oscillator.stop(end);
+  } else oscillator.stop(context.currentTime + 4);
   return () => {
     if (context.state !== 'running') {
       oscillator.disconnect();
       oscillator.stop();
       return;
     }
+    gain.gain.cancelScheduledValues(context.currentTime);
     gain.gain.setTargetAtTime(0, context.currentTime, 0.002);
     oscillator.stop(context.currentTime + 0.016);
   };
@@ -39,6 +46,7 @@ export function StraightKey({
   onExample,
   onSend,
 }: Props) {
+  const [mode, setMode] = useState<KeyMode | 'manual'>('A');
   const [goal, setGoal] = useState('K');
   const [wpm, setSpeed] = useState(12);
   const [marks, setMarks] = useState<Mark[]>([]);
@@ -72,18 +80,22 @@ export function StraightKey({
       context.current = null;
     };
   }, []);
-  function begin(source: number, start: number) {
-    if (press.current || disabled || marks.length >= maxMarks) return;
+  function tone(duration?: number) {
     setNotice('');
     let stop: () => void = () => {};
     const silent = () => setNotice('Tone unavailable. The key still records timing.');
     try {
       const ctx = (context.current ??= new AudioContext({ latencyHint: 'interactive' }));
       if (ctx.state !== 'running') void ctx.resume().catch(silent);
-      stop = sound(ctx, frequency, volume);
+      stop = sound(ctx, frequency, volume, duration);
     } catch {
       silent();
     }
+    return stop;
+  }
+  function begin(source: number, start: number) {
+    if (press.current || disabled || marks.length >= maxMarks) return;
+    const stop = tone();
     press.current = {
       source,
       start,
@@ -102,7 +114,25 @@ export function StraightKey({
     if (end > p.start && end - p.start < 4000) setMarks((old) => [...old, { start: p.start, end }]);
   }
   return (
-    <section className="straight-key" aria-label="Straight key">
+    <section className="straight-key" aria-label="Morse key">
+      <div className="key-row">
+        <label>
+          Key type{' '}
+          <select
+            disabled={disabled || down}
+            value={mode}
+            onChange={(e) => {
+              setMode(e.target.value as KeyMode | 'manual');
+              setMarks([]);
+              setNotice('');
+            }}
+          >
+            <option value="A">Paddles · Iambic A</option>
+            <option value="B">Paddles · Iambic B</option>
+            <option value="manual">Straight key · Space</option>
+          </select>
+        </label>
+      </div>
       <div className="key-row">
         <label>
           Sending speed{' '}
@@ -154,45 +184,59 @@ export function StraightKey({
           )}
         </div>
       )}
-      <p>
-        Hold the key below, or focus it and use Space. Leave one dit between marks, three between
-        letters and seven between words.
-      </p>
-      <button
-        type="button"
-        className="send-lever"
-        disabled={disabled || !alphabet.length}
-        aria-pressed={down}
-        onBlur={() => {
-          if (press.current?.source === -1) cancel();
-        }}
-        onContextMenu={(e) => e.preventDefault()}
-        onPointerDown={(e) => {
-          if (e.button !== 0 || !e.isPrimary) return;
-          e.currentTarget.setPointerCapture(e.pointerId);
-          begin(e.pointerId, e.timeStamp);
-        }}
-        onPointerUp={(e) => finish(e.pointerId, e.timeStamp)}
-        onLostPointerCapture={(e) => {
-          if (press.current?.source === e.pointerId) cancel();
-        }}
-        onPointerCancel={cancel}
-        onKeyDown={(e) => {
-          if (e.code === 'Space') {
-            e.preventDefault();
-            e.stopPropagation();
-            if (!e.repeat) begin(-1, e.timeStamp);
-          }
-        }}
-        onKeyUp={(e) => {
-          if (e.code === 'Space') {
-            e.preventDefault();
-            finish(-1, e.timeStamp);
-          }
-        }}
-      >
-        Straight key · Space
-      </button>
+      {mode !== 'manual' ? (
+        <AutoPaddles
+          mode={mode}
+          unit={unit}
+          count={marks.length}
+          disabled={disabled || !alphabet.length}
+          tone={tone}
+          record={(mark) => setMarks((old) => [...old, mark])}
+          busy={setDown}
+        />
+      ) : (
+        <>
+          <p>
+            Hold the key below, or focus it and use Space. Leave one dit between marks, three
+            between letters and seven between words.
+          </p>
+          <button
+            type="button"
+            className="send-lever"
+            disabled={disabled || !alphabet.length}
+            aria-pressed={down}
+            onBlur={() => {
+              if (press.current?.source === -1) cancel();
+            }}
+            onContextMenu={(e) => e.preventDefault()}
+            onPointerDown={(e) => {
+              if (e.button !== 0 || !e.isPrimary) return;
+              e.currentTarget.setPointerCapture(e.pointerId);
+              begin(e.pointerId, e.timeStamp);
+            }}
+            onPointerUp={(e) => finish(e.pointerId, e.timeStamp)}
+            onLostPointerCapture={(e) => {
+              if (press.current?.source === e.pointerId) cancel();
+            }}
+            onPointerCancel={cancel}
+            onKeyDown={(e) => {
+              if (e.code === 'Space') {
+                e.preventDefault();
+                e.stopPropagation();
+                if (!e.repeat) begin(-1, e.timeStamp);
+              }
+            }}
+            onKeyUp={(e) => {
+              if (e.code === 'Space') {
+                e.preventDefault();
+                finish(-1, e.timeStamp);
+              }
+            }}
+          >
+            Straight key · Space
+          </button>
+        </>
+      )}
       <div className="key-tape">
         <span className="eyebrow">Decoded · local only</span>
         <output aria-label="Decoded Morse">{text || '—'}</output>
@@ -220,7 +264,13 @@ export function StraightKey({
         )}
       </div>
       {!onSend && goal !== 'Free key' && alphabet.length > 0 && (
-        <Rhythm goal={goal} unit={unit} marks={marks} alphabet={alphabet} />
+        <Rhythm
+          automatic={mode !== 'manual'}
+          goal={goal}
+          unit={unit}
+          marks={marks}
+          alphabet={alphabet}
+        />
       )}
       <small role="status">
         {notice ||
@@ -228,7 +278,7 @@ export function StraightKey({
             ? 'Tape full. Clear before continuing.'
             : text.includes('□')
               ? '□ means an unknown pattern. Check the spacing.'
-              : 'Changing speed clears the tape. Browser timing is approximate.')}
+              : 'Changing key or speed clears the tape. Browser timing is approximate.')}
       </small>
     </section>
   );

@@ -2350,7 +2350,9 @@ function Tools({
         <h1>
           Build your <em>own drill.</em>
         </h1>
-        <p>Send with a straight key, play custom text or copy groups at your own pace.</p>
+        <p>
+          Send with paddles or a straight key, play custom text or copy groups at your own pace.
+        </p>
       </div>
       <div className="tool-layout">
         <aside className="tool-menu" aria-label="Practice tools">

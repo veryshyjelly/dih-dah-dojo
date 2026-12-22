@@ -593,12 +593,14 @@ test('a simulated QSO waits for a reply, retains its RST on repeat and does not 
     await expect(page.locator('.callsign-feedback-labels')).toContainText('Independent · exact');
     await contact.getByRole('button', { name: 'Continue contact' }).click();
     const before = (await getAudio()).length;
-    await contact.getByRole('button', { name: 'Use straight key' }).click();
-    await keyPattern(page, '.');
+    await contact.getByRole('button', { name: 'Use Morse key' }).click();
+    await contact.getByRole('button', { name: 'Dit · F' }).click();
+    await expect(contact.getByLabel('Decoded Morse')).toHaveText('E');
     await contact.getByRole('button', { name: 'Send keyed reply' }).click();
     await expect(contact).toContainText('Use one of the requests');
     expect((await getAudio()).length).toBe(before);
     await contact.getByRole('button', { name: 'Clear key' }).click();
+    await contact.getByLabel('Key type').selectOption('manual');
     await keyPattern(page, '-. .- -- . ..--..');
     await expect(contact.getByLabel('Decoded Morse')).toHaveText('NAME?');
     await contact.getByRole('button', { name: 'Send keyed reply' }).click();

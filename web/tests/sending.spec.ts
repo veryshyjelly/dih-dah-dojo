@@ -2,6 +2,7 @@ import { keyPattern } from './key-fixture';
 import { test, expect } from '@playwright/test';
 test('guest key handles space, focus loss, pointer and speed changes', async ({ page }) => {
   await page.goto('/tools?mode=send');
+  await page.getByLabel('Key type').selectOption('manual');
   const key = page.getByRole('button', { name: 'Straight key · Space' });
   const text = page.getByLabel('Decoded Morse');
   await expect(key).toBeEnabled();
@@ -26,6 +27,7 @@ test('guest key handles space, focus loss, pointer and speed changes', async ({ 
 });
 test('target and key use the same scale and compare matched patterns only', async ({ page }) => {
   await page.goto('/tools?mode=send');
+  await page.getByLabel('Key type').selectOption('manual');
   await expect(page.locator('.send-lever')).toBeEnabled();
   await keyPattern(page, '-.-');
   await expect(page.getByLabel('Decoded Morse')).toHaveText('K');
@@ -48,6 +50,7 @@ test('hear the ideal pattern at key speed and keep the lever still as feedback a
   });
   await page.setViewportSize({ width: 320, height: 840 });
   await page.goto('/tools?mode=send');
+  await page.getByLabel('Key type').selectOption('manual');
   const lever = page.locator('.send-lever');
   await expect(lever).toBeEnabled();
   await page.getByLabel('Sending speed').selectOption('8');
@@ -64,5 +67,31 @@ test('hear the ideal pattern at key speed and keep the lever still as feedback a
   await keyPattern(page, '-.');
   await expect(page.getByText(/Match the pattern/)).toBeVisible();
   expect(await y()).toBe(initial);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test('automatic paddles default to A, latch a tap, repeat and stop on blur', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/tools?mode=send');
+  const dit = page.getByRole('button', { name: 'Dit · F' });
+  const dah = page.getByRole('button', { name: 'Dah · J' });
+  const text = page.getByLabel('Decoded Morse');
+  await expect(page.getByLabel('Key type')).toHaveValue('A');
+  await expect(dit).toBeEnabled();
+  await dah.click();
+  await page.keyboard.press('f');
+  await expect(text).toHaveText('N');
+  await page.getByRole('button', { name: 'Clear key' }).click();
+  await page.keyboard.down('f');
+  await expect(page.locator('.key-tape code')).toHaveText(/^\.{2,}$/);
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await page.keyboard.up('f');
+  const stopped = await text.innerText();
+  await page.waitForTimeout(450);
+  await expect(text).toHaveText(stopped);
+  await page.getByLabel('Key type').selectOption('B');
+  await expect(text).toHaveText('—');
+  await dit.click();
+  await expect(text).toHaveText('E');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });

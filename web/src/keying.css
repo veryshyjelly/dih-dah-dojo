@@ -104,3 +104,21 @@
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
+.straight-key .paddle-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.paddle-pair .send-lever {
+  padding: 15px 4px 21px;
+  font-size: clamp(15px, 3vw, 18px);
+}
+.paddle-pair .send-lever span {
+  display: block;
+  font: 700 38px/1 var(--font-instrument);
+  margin-bottom: 5px;
+}
+.straight-key label,
+.straight-key select {
+  max-width: 100%;
+}

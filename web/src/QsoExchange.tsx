@@ -268,7 +268,7 @@ function Conversation({ caller, disabled, listen, keyOptions }: AudioProps) {
               aria-expanded={manual}
               onClick={() => setManual(!manual)}
             >
-              {manual ? 'Use typed replies' : 'Use straight key'}
+              {manual ? 'Use typed replies' : 'Use Morse key'}
             </button>
             {manual ? (
               <>

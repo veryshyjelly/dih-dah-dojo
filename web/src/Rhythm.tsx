@@ -1,10 +1,12 @@
 import { ideal, rhythm, type Alphabet, type Mark } from './keying';
 export function Rhythm({
+  automatic,
   goal,
   unit,
   marks,
   alphabet,
 }: {
+  automatic: boolean;
   goal: string;
   unit: number;
   marks: Mark[];
@@ -26,7 +28,8 @@ export function Rhythm({
       </div>
     );
   }
-  const worst = rows[0];
+  const measured = automatic ? rows.filter((r) => r.name.endsWith('gap')) : rows;
+  const worst = measured[0];
   return (
     <section className="rhythm-chart" aria-label="Rhythm comparison">
       <p>
@@ -38,14 +41,18 @@ export function Rhythm({
         <p>
           {!match
             ? 'Match the pattern and spacing first. Clear the key to retry.'
-            : Math.abs(worst.delta) < 0.1
-              ? 'Pattern matched. Average durations are within 10% of target.'
-              : `Pattern matched. Try ${worst.delta > 0 ? 'shorter' : 'longer'} ${worst.name}s next time.`}
+            : !worst
+              ? 'Pattern matched. The paddles time your marks automatically.'
+              : Math.abs(worst.delta) < 0.1
+                ? automatic
+                  ? 'Pattern matched. Average gaps are within 10% of target.'
+                  : 'Pattern matched. Average durations are within 10% of target.'
+                : `Pattern matched. Try ${worst.delta > 0 ? 'shorter' : 'longer'} ${worst.name}s next time.`}
         </p>
       )}
-      {match && (
+      {match && measured.length > 0 && (
         <dl>
-          {rows.map(({ name, mean, target }) => (
+          {measured.map(({ name, mean, target }) => (
             <div key={name}>
               <dt>{name}</dt>
               <dd>
