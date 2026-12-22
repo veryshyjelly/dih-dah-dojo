@@ -465,6 +465,15 @@ impl Engine {
                 );
                 reason = p.reason;
                 p.trials.into_iter().map(|t| (t.symbol, t.teach)).collect()
+            } else if source == "tool" && v["contrast"] == true {
+                let symbols: Vec<_> = work.introduced.chars().collect();
+                if symbols.len() != 2 {
+                    return Err(error("contrast requires two distinct sounds"));
+                }
+                let mut pair = symbols.repeat(10);
+                rng.shuffle(&mut pair);
+                reason = "Two-choice contrast · manual practice only".into();
+                pair.into_iter().map(|c| (c, false)).collect()
             } else if source == "demo" && work.introduced == "KM" {
                 // Cover both contrasts twice, with one extra random occurrence.
                 let mut demo = ['K', 'K', 'M', 'M', if rng.unit() < 0.5 { 'K' } else { 'M' }];

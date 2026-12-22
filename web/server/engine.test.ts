@@ -155,3 +155,35 @@ test('server rejects oversized and invalid records without losing a valid checkp
   assert.throws(() => engine.load(new Uint8Array(8 * 1024 * 1024 + 1)));
   engine.free();
 });
+
+test('contrast draws ten of each, stays manual and rejects a single sound', () => {
+  const engine = new Engine();
+  engine.bootstrap('KM', Date.now());
+  const config = {
+    id: 'contrast',
+    source: 'tool',
+    mode: 'recognition',
+    seed: 19,
+    now: Date.now(),
+    contrast: true,
+    characters: 'KM',
+  };
+  assert.throws(
+    () => engine.prepare(JSON.stringify({ ...config, characters: 'KK' })),
+    /two distinct/,
+  );
+  assert.equal(JSON.parse(engine.prepare(JSON.stringify(config))).count, 20);
+  const draws = [];
+  for (let i = 0; i < 20; i++) {
+    const at = 1000 + i * 1000;
+    draws.push(JSON.parse(engine.next_trial(Date.now())).audio.text);
+    engine.marker(1, 0, 0, at, 0);
+    engine.marker(2, 0, 4800, at + 100, 0);
+    engine.answer('K', at + 150);
+    engine.close_trial(Date.now(), at + 400);
+  }
+  engine.finish(true, 21500);
+  assert.deepEqual(draws.sort().join(''), 'K'.repeat(10) + 'M'.repeat(10));
+  assert.equal(JSON.parse(engine.progress(Date.now(), 30)).lastGuided.recognition, null);
+  engine.free();
+});

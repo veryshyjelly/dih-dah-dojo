@@ -13,3 +13,10 @@ The practice launcher SHALL prioritize due recognition, order remaining guided m
 #### Scenario: Copying completed today
 - **WHEN** the learner selects radio work but copying is the only completed guided mode today
 - **THEN** recognition appears first and radio exchange practice is offered separately
+
+### Requirement: Targeted contrast
+Manual contrast SHALL prioritize recurring recognition substitutions between introduced symbols and not contribute to guided evidence.
+
+#### Scenario: Two known sounds
+- **WHEN** a learner opens a contrast round
+- **THEN** each sound occurs ten times in shuffled order and touch offers exactly those two responses

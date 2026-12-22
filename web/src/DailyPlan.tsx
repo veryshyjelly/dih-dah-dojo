@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowUpRight, Check, Headphones, Keyboard } from 'lucide-react';
-import { dailyPlan, type Goal } from './curriculum';
+import { contrasts, dailyPlan, type Goal } from './curriculum';
 import type { Progress, Snapshot } from './types';
 export function DailyPlan({
   data,
@@ -9,12 +9,14 @@ export function DailyPlan({
   choose,
   launch,
   extend,
+  drill,
 }: {
   data: Progress;
   next: Snapshot['nextMode'];
   goal: Goal;
   choose: (goal: Goal) => void;
   launch: (mode: Snapshot['nextMode']) => void;
+  drill: (sounds: string) => void;
   extend: (goal: Goal) => void;
 }) {
   const [now, setNow] = useState(() => new Date());
@@ -22,6 +24,9 @@ export function DailyPlan({
     const timer = setInterval(() => setNow(new Date()), 60000);
     return () => clearInterval(timer);
   }, []);
+  const pairs = contrasts(data.characters);
+  const [picked, pick] = useState('');
+  const pair = pairs.find((p) => p.sounds === picked) ?? pairs[0];
   const steps = dailyPlan(data, next, goal, now);
   return (
     <section className="daily-plan" aria-label="Today's plan">
@@ -61,6 +66,31 @@ export function DailyPlan({
             : 'Recognize whole words'}{' '}
         <ArrowUpRight size={16} />
       </button>
+      {pair && (
+        <div className="pair-practice">
+          <div className="plan-title">
+            <h3>Tell two sounds apart</h3>
+            <select
+              aria-label="Sound pair"
+              value={pair.sounds}
+              onChange={(e) => pick(e.target.value)}
+            >
+              {pairs.map((p) => (
+                <option key={p.sounds} value={p.sounds}>
+                  {[...p.sounds].join(' / ')}
+                </option>
+              ))}
+            </select>
+          </div>
+          <p>
+            {pair.reason} Listen for the entire rhythm. Each sound occurs ten times in shuffled
+            order. This manual drill won’t change your guided targets.
+          </p>
+          <button className="button secondary" onClick={() => drill(pair.sounds)}>
+            Compare {pair.sounds[0]} and {pair.sounds[1]} <Headphones size={16} />
+          </button>
+        </div>
+      )}
     </section>
   );
 }

@@ -459,3 +459,12 @@ main .callsign-practice .callsign-text-action {
   margin-top: 15px;
   text-align: left;
 }
+.pair-practice {
+  margin-top: 20px;
+  padding: 22px;
+  background: var(--theme-soft-background);
+  border-radius: 14px;
+}
+.daily-plan .mode-cards p {
+  font-size: 14px;
+}

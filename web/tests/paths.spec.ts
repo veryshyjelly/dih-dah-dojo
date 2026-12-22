@@ -24,3 +24,15 @@ test('the daily plan opens the selected listening goal', async ({ page }) => {
     fixture.close();
   }
 });
+test('a manual contrast offers two introduced touch keys', async ({ page }) => {
+  const fixture = await accountFixture(page);
+  try {
+    await page.goto('/practice');
+    await page.getByRole('button', { name: 'Touch', exact: true }).click();
+    await page.getByRole('button', { name: 'Compare K and M' }).click();
+    await expect(page.locator('.response-keyboard button')).toHaveText(['K', 'M']);
+    await expect(page.getByText(/manual contrast/i).first()).toBeVisible();
+  } finally {
+    fixture.close();
+  }
+});

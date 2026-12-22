@@ -39,3 +39,32 @@ export function dailyPlan(
   });
   return steps.sort((a, b) => Number(a.done) - Number(b.done));
 }
+
+// Preserve direction for the explanation, but don't offer two drills for K/M and M/K.
+export function contrasts(characters: Progress['characters']) {
+  const known = characters.filter((c) => c.introduced).map((c) => c.symbol);
+  const pairs = new Map<string, { sounds: string; reason: string; count: number }>();
+  for (const target of characters.filter((c) => c.introduced)) {
+    for (const { response, count } of target.recognition.confusions) {
+      if (count < 3 || !known.includes(response) || target.symbol === response) continue;
+      const key = [target.symbol, response].sort().join('');
+      if ((pairs.get(key)?.count ?? 0) < count)
+        pairs.set(key, {
+          sounds: target.symbol + response,
+          count,
+          reason: `You answered ${response} for ${target.symbol} ${count} times in recognition.`,
+        });
+    }
+  }
+  for (const sounds of ['SH', 'UV', 'B6', 'KM', known.slice(0, 2).join('')]) {
+    if (sounds.length !== 2 || ![...sounds].every((c) => known.includes(c))) continue;
+    const key = [...sounds].sort().join('');
+    if (!pairs.has(key))
+      pairs.set(key, {
+        sounds,
+        count: 0,
+        reason: 'Suggested contrast from your alphabet, not a detected mistake.',
+      });
+  }
+  return [...pairs.values()].sort((a, b) => b.count - a.count);
+}

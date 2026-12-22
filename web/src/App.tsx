@@ -895,6 +895,13 @@ export default function App() {
                             next={snapshot.nextMode}
                             goal={goal}
                             choose={setGoal}
+                            drill={(characters) =>
+                              void start('recognition', 'tool', {
+                                characters,
+                                contrast: true,
+                                c: snapshot.recognitionC,
+                              })
+                            }
                             launch={(mode) => void start(mode)}
                             extend={(goal) =>
                               goal === 'radio'
@@ -1530,6 +1537,7 @@ function TrainingScreen({
       setDraftCopy(training.view.copy);
     }
   }
+  const pair = session.pair;
   const summary = session.summary;
   const recognition = session.mode === 'recognition';
   const label: Record<string, string> = {
@@ -1601,13 +1609,17 @@ function TrainingScreen({
           {summary?.recognition ? (
             <>
               <article>
-                <span className="eyebrow">INDEPENDENT</span>
+                <span className="eyebrow">
+                  {pair ? 'TWO-CHOICE · FIRST ANSWERS' : 'INDEPENDENT'}
+                </span>
                 <strong>
                   {summary.targets ? `${summary.recognition.correct}/${summary.targets}` : '—'}
                 </strong>
                 <p>
                   {summary.targets
-                    ? `${percent(summary.attempt)} correct without help.`
+                    ? pair
+                      ? 'Manual contrast, not a guided score.'
+                      : `${percent(summary.attempt)} correct without help.`
                     : 'No independent answers yet.'}
                 </p>
               </article>
@@ -1839,7 +1851,9 @@ function TrainingScreen({
                       ? 'Assisted repetition · separate from independent evidence'
                       : session.source === 'demo'
                         ? 'K or M · listen for the rhythm'
-                        : 'Your first answer. No second guessing needed.'}
+                        : pair
+                          ? `${pair[0]} or ${pair[1]} · manual contrast`
+                          : 'Your first answer. No second guessing needed.'}
                   </small>
                 )}
               </div>
@@ -1848,7 +1862,9 @@ function TrainingScreen({
               <div className="response-keyboard" aria-label="Recognition response keys">
                 {(session.source === 'demo'
                   ? ['KM']
-                  : ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM', '1234567890', '.,?/=+']
+                  : pair
+                    ? [pair]
+                    : ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM', '1234567890', '.,?/=+']
                 ).map((row) => (
                   <div key={row}>
                     {row.split('').map((c) => (

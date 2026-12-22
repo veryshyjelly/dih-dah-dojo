@@ -20,6 +20,7 @@ export type Phase =
   | 'error';
 export type TrainingView = {
   phase: Phase;
+  pair?: string;
   source: string;
   mode: string;
   plan: Plan | null;
@@ -130,6 +131,7 @@ export class Training {
       phase: 'loading',
       source: String(options.source || 'guided'),
       mode: String(options.mode || 'adaptive'),
+      pair: options.contrast ? String(options.characters) : undefined,
     });
     try {
       await audio.enable();
