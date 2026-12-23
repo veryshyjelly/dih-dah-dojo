@@ -54,7 +54,12 @@ jobs:
         run: |
           set -euo pipefail
           git cat-file -e "$PREVIOUS^{commit}"
-          if git diff --quiet "$PREVIOUS" "$GITHUB_SHA" -- web ':!web/server/**' crates assets src/lib.rs Cargo.toml Cargo.lock; then
+          # Contract changes need the reviewed API image live before a browser
+          # can submit new packets. Keep building both artifacts on this push.
+          if ! git diff --quiet "$PREVIOUS" "$GITHUB_SHA" -- web/server/app.ts; then
+            echo '::notice::API-first release: dispatch Frontend on main after verifying the API.'
+            echo 'changed=false' >> "$GITHUB_OUTPUT"
+          elif git diff --quiet "$PREVIOUS" "$GITHUB_SHA" -- web ':!web/server/**' crates assets src/lib.rs Cargo.toml Cargo.lock; then
             echo 'changed=false' >> "$GITHUB_OUTPUT"
           else
             test "$?" = 1
