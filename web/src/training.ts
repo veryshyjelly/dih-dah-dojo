@@ -20,6 +20,7 @@ export type Phase =
   | 'error';
 export type TrainingView = {
   phase: Phase;
+  pair?: string;
   source: string;
   mode: string;
   plan: Plan | null;
@@ -52,6 +53,9 @@ const initial: TrainingView = {
   sync: '',
   error: '',
 };
+export function canContinue(sync: string) {
+  return ['Synced', 'Saved on this device', 'This tab only · storage unavailable'].includes(sync);
+}
 export class Training {
   view: TrainingView = { ...initial };
   onChange: (value: TrainingView) => void = () => {};
@@ -121,15 +125,18 @@ export class Training {
     this.tick = null;
     this.deadline = null;
   }
-  async start(options: Record<string, unknown>) {
+  private holdFirst = false;
+  async start(options: Record<string, unknown>, holdFirst = false) {
     if (this.active) await this.finish(false, 'A new exercise was selected.');
     this.sessionStart = performance.now();
     this.options = options;
+    this.holdFirst = holdFirst;
     this.emit({
       ...initial,
       phase: 'loading',
       source: String(options.source || 'guided'),
       mode: String(options.mode || 'adaptive'),
+      pair: options.contrast ? String(options.characters) : undefined,
     });
     try {
       await audio.enable();
@@ -486,11 +493,21 @@ export class Training {
           this.view.source === 'guided'
             ? 'Saving on this device…'
             : 'Unscored demo / manual practice',
-        held: false,
+        held: this.holdFirst,
         remaining: 3000,
       });
+      this.holdFirst = false;
       const sync = await this.onSave(this.blockId, packet, summary, this.view.source);
-      this.emit({ sync });
+      const ready =
+        this.view.source === 'guided' &&
+        canContinue(sync) &&
+        (
+          await this.engine.json<{ path?: { earned: number; next: string | null } }>(
+            'snapshot',
+            Date.now(),
+          )
+        ).path;
+      this.emit({ sync, held: this.view.held || !!(ready && ready.next && ready.earned === 2) });
       this.stopping = false;
       if (this.view.source === 'guided' && sync === 'Synced') {
         let last = performance.now();
@@ -529,7 +546,7 @@ export class Training {
       await this.end();
       return;
     }
-    if (this.view.sync !== 'Synced') {
+    if (!canContinue(this.view.sync)) {
       this.emit({ held: true });
       return;
     }

@@ -613,19 +613,16 @@ export function ProsignPractice({
     <section className="prosign-practice" aria-label="Prosign training">
       {!active && !done && (
         <>
-          <header className="prosign-page-heading">
+          <header className="prosign-page-heading station-heading" data-print="key">
             <span className="eyebrow">
-              <Radio size={17} /> MORE THAN LETTERS
+              <Radio size={17} /> 03 / Prosigns
             </span>
             <h1>
-              A little signal.
-              <br />
-              <em>A whole intention.</em>
+              One signal, <em>one meaning.</em>
             </h1>
             <p>
-              Separate a thought. Invite a reply. Say goodbye.
-              <br />
-              Learn the sounds that give a contact its shape.
+              Listen for letters joined without a gap. Then match each signal to its job in a
+              conversation.
             </p>
           </header>
           {owner === 'guest' && (
@@ -634,10 +631,15 @@ export function ProsignPractice({
                 <Cloud size={25} />
               </span>
               <div>
-                <h2>Let your listening travel.</h2>
+                <h2>Hear the signals first.</h2>
                 <p>
-                  Sign in for practice rounds and progress across devices. The signal library below
-                  is open to everyone.
+                  <button
+                    className="library-jump"
+                    onClick={() => document.getElementById('prosign-library')?.focus()}
+                  >
+                    Open the signal library ↓
+                  </button>{' '}
+                  to listen for free. Sign in for rounds and progress.
                 </p>
               </div>
               <button className="button" onClick={onSignin}>
@@ -813,7 +815,12 @@ export function ProsignPractice({
               )}
             </aside>
           </div>
-          <section className="prosign-library" aria-label="Prosign sound library">
+          <section
+            id="prosign-library"
+            tabIndex={-1}
+            className="prosign-library"
+            aria-label="Prosign sound library"
+          >
             <div className="prosign-library-heading">
               <div>
                 <span className="eyebrow">

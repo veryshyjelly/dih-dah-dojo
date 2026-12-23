@@ -325,12 +325,31 @@ export function LanguagePractice({
       observer.disconnect();
     };
   }, [playing, phase]);
-  async function startWords(reviewWords?: Word[]) {
+  const [bridge, setBridge] = useState<Word[] | null>(null);
+  const [bridgeRound, setBridgeRound] = useState(false);
+  const canBridge = kind === 'word' && owner !== 'guest' && snapshot.entryComplete;
+  useEffect(() => {
+    if (!canBridge || phase !== 'setup') return;
+    let active = true;
+    setBridge(null);
+    void engine
+      .json<Word[]>('language_bridge', Date.now(), crypto.getRandomValues(new Uint32Array(1))[0])
+      .then((items) => {
+        if (active) setBridge(items);
+      })
+      .catch((err) => {
+        if (active) setMessage(String(err));
+      });
+    return () => {
+      active = false;
+    };
+  }, [canBridge, engine, phase, snapshot.introduced]);
+  async function startWords(preset?: Word[], transfer = false) {
     setBusy(true);
     try {
       const [min, max] = length.split('-').map(Number);
       const selected =
-        reviewWords ||
+        preset ||
         (await engine.json<Word[]>(
           'language_words',
           repertoire,
@@ -341,7 +360,8 @@ export function LanguagePractice({
         ));
       setWords(selected);
       setIndex(0);
-      setReview(!!reviewWords);
+      setReview(!!preset && !transfer);
+      setBridgeRound(transfer);
       round.current = [];
       resetItem();
       if (!selected.length) {
@@ -349,7 +369,7 @@ export function LanguagePractice({
         setMessage('No words match these filters. Try more characters or another length.');
       } else
         setMessage(
-          selected.length < 10
+          !preset && selected.length < 10
             ? `Only ${selected.length} distinct words match. This round uses them all.`
             : '',
         );
@@ -425,21 +445,20 @@ export function LanguagePractice({
     <section
       className={`language-practice ${kind === 'story' ? 'story-mode' : 'word-mode'} ${kind === 'word' && phase === 'setup' ? 'word-setup' : ''} ${kind === 'story' && !story ? 'story-library-page' : ''} ${phase !== 'setup' && (kind === 'word' ? words.length > 0 : !!story) ? 'language-session' : ''}`}
     >
-      <div className="language-heading">
+      <div
+        className={`language-heading${(kind === 'word' ? phase === 'setup' : !story) ? ' station-heading' : ''}`}
+        data-print="book"
+      >
         <div className="language-title">
           <span className="tool-icon" aria-hidden="true">
             {kind === 'word' ? <BookOpen size={25} /> : <Headphones size={25} />}
           </span>
           <div className="language-title-copy">
-            <p className="eyebrow">
-              {kind === 'word' ? 'YOUR WORD PRACTICE' : 'THE STORY ARCHIVE'}
-            </p>
+            <p className="eyebrow">{kind === 'word' ? '02 / Words' : 'THE STORY ARCHIVE'}</p>
             <h1>
               {kind === 'word' && phase === 'setup' ? (
                 <>
-                  Find your
-                  <br />
-                  <em>word rhythm.</em>
+                  Hear the <em>whole word.</em>
                 </>
               ) : kind === 'story' && !story ? (
                 <>
@@ -455,7 +474,8 @@ export function LanguagePractice({
             </h1>
             {kind === 'word' && phase === 'setup' && (
               <p className="word-intro">
-                Listen, answer, and take the next word when you’re ready.
+                Start with short words made from familiar letters. Type what you hear before you
+                replay.
               </p>
             )}
             {kind === 'story' && !story && (
@@ -472,6 +492,37 @@ export function LanguagePractice({
       </div>
       {owner === 'guest' && (phase === 'setup' || (kind === 'story' && !story)) && (
         <ProgressSignin onSignin={onSignin} />
+      )}
+      {phase === 'setup' && canBridge && bridge && (
+        <section className="listening-path word-bridge" aria-label="From sounds to words">
+          <span className="eyebrow">From sounds to words</span>
+          {bridge.length ? (
+            <>
+              <h3>
+                Try {bridge.length} short {bridge.length === 1 ? 'word' : 'words'} from your guided
+                alphabet.
+              </h3>
+              <p>
+                Listen for one rhythm before you {listen ? 'reveal' : 'type'}. This set uses only
+                introduced letters, with extra practice on weaker sounds when there’s enough copying
+                history. Word scores stay separate.
+              </p>
+              <button
+                className="btn"
+                disabled={busy || status === 'Loading saved activity…'}
+                onClick={() => void startWords(bridge, true)}
+              >
+                Start short set · {c}/{Math.min(c, e)} WPM <ArrowUpRight size={16} />
+              </button>
+            </>
+          ) : (
+            <p>
+              None of the 2–4 letter words fit your guided alphabet yet. Keep practicing characters,
+              or choose more letters below for a custom round. This won’t change your guided
+              alphabet.
+            </p>
+          )}
+        </section>
       )}
       {(phase === 'setup' || (kind === 'story' && !story)) &&
         (kind === 'word' ? (
@@ -796,7 +847,7 @@ export function LanguagePractice({
           <div className="language-strip">
             <span>
               {kind === 'word'
-                ? `Word ${index + 1} / ${words.length}${review ? ' · review' : ''}`
+                ? `Word ${index + 1} / ${words.length}${review ? ' · review' : bridgeRound ? ' · guided letters' : ''}`
                 : `Sentence ${index + 1} / ${story!.sentences.length}`}
             </span>
             <span>

@@ -68,6 +68,13 @@ impl Controller {
         self.introduced_this_session = true;
         self.recognition_good = 0;
     }
+    /// At a web lesson boundary, defer only the speed-up window. The next
+    /// accurate sample can then earn a lesson for the following session.
+    pub fn reserve_next_lesson(&mut self) {
+        if self.introduced_this_session && self.recognition_good > 0 {
+            self.recognition_up = 0;
+        }
+    }
     pub fn reset_streaks(&mut self) {
         self.copying.clear();
         self.recognition_good = 0;
@@ -77,7 +84,7 @@ impl Controller {
     pub fn observe(&mut self, record: &Record, profile: &mut Profile, overridden: bool) -> String {
         if !record.is_practice() || record.compromised.is_some() || !record.completed {
             // Preserve completed-window streaks, but a partial sample cannot bridge an interruption.
-            if record.policy == "cw-policy-v1.2"
+            if record.uses_session_guards()
                 && record.is_practice()
                 && record.context.mode == Mode::Copying
             {
@@ -100,7 +107,7 @@ impl Controller {
     fn recognition(&mut self, record: &Record, profile: &mut Profile) -> String {
         self.recognition_run = self.recognition_run.saturating_add(1);
         let Some(accuracy) = record.metrics.attempt_accuracy else {
-            if record.policy == "cw-policy-v1.2" {
+            if record.uses_session_guards() {
                 self.next_mode =
                     if self.recognition_run >= 2 && profile.introduced.chars().count() >= 2 {
                         Mode::Copying

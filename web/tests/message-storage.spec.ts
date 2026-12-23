@@ -161,9 +161,7 @@ test('an accepted message remains with its account after navigation, signout and
     expect(before[0]).toMatchObject({ owner: 'browser-fixture', synced: false });
     await page.getByRole('button', { name: 'Sound and settings', exact: true }).click();
     await page.getByRole('button', { name: /^Sign out/ }).click();
-    await expect(
-      page.getByRole('heading', { name: 'Small sounds. Endless possibilities.' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Learn Morse by ear.' })).toBeVisible();
     release();
     await expect.poll(() => settled).toBeGreaterThanOrEqual(posts);
     expect(await localRows(page)).toEqual(before);

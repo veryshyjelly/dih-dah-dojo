@@ -4,4 +4,6 @@ import App from './App';
 import './style.css';
 import './theme.css';
 import './typography.css';
+import './home.css';
+import './studio.css';
 createRoot(document.getElementById('root')!).render(<App />);

@@ -48,6 +48,8 @@ enum LearningEvent {
     Finish(char),
     Disclose(char, i64),
     Placement(char, bool, bool, i64),
+    // Append only: older v1 packet tags must continue to decode.
+    ReplayFinish(char, u32),
 }
 #[derive(Clone, Serialize, Deserialize)]
 struct Packet {
@@ -209,6 +211,26 @@ impl Engine {
             seed as u64
         )))
     }
+    pub fn language_bridge(&self, now: f64, seed: f64) -> String {
+        let profile = &self.state.profile;
+        let context = Context::copying(profile.copying_c, profile.copying_e, Material::Groups);
+        let mut priority: Vec<_> = profile
+            .introduced
+            .chars()
+            .filter(char::is_ascii_uppercase)
+            .filter_map(|c| {
+                let estimate = self.state.learner.estimate(c, context, now as i64);
+                estimate.reliable.then_some((c, estimate.mean))
+            })
+            .collect();
+        priority.sort_by(|a, b| a.1.total_cmp(&b.1));
+        let sounds: String = priority.into_iter().map(|(c, _)| c).collect();
+        view(json!(dojo_core::language::bridge(
+            &profile.introduced,
+            &sounds,
+            seed as u64
+        )))
+    }
     pub fn language_encode(&self, json: &str) -> Result<Vec<u8>> {
         if json.len() > dojo_core::prosigns::MAX_PACKET {
             return Err(error("Activity too large"));
@@ -367,8 +389,54 @@ impl Engine {
             .collect();
         Ok(words.join(" "))
     }
+    /// Older web clients restarted the introduction counter on every visit.
+    /// Read only the newest server page of *applied guided* records, newest
+    /// first. Never add to a counter: the checkpoint may already include them.
+    pub fn recover_path(&mut self, page_size: usize) {
+        let profile = &self.state.profile;
+        let mut earned = 0;
+        for r in self.history.iter().rev().take(page_size.min(16)) {
+            let Some(audit) = &r.policy_audit else { break };
+            if r.manual_override
+                || r.policy != POLICY
+                || r.kind == Kind::Entry
+                || [&audit.before_profile, &audit.after_profile]
+                    .iter()
+                    .any(|p| {
+                        p.introduced != profile.introduced
+                            || p.recognition_c != profile.recognition_c
+                    })
+            {
+                break;
+            }
+            if r.kind != Kind::Recognition || !r.completed || r.compromised.is_some() {
+                continue;
+            }
+            if r.context.character_wpm != profile.recognition_c || r.context.assisted {
+                break;
+            }
+            if r.metrics.target_count < 8 {
+                continue;
+            }
+            if !r.metrics.attempt_accuracy.is_some_and(|a| a >= 0.9)
+                || audit.after_controller.recognition_good == 0
+            {
+                break;
+            }
+            earned += 1;
+            if earned == 2 {
+                break;
+            }
+        }
+        let good = &mut self.state.controller.recognition_good;
+        *good = (*good).max(earned);
+    }
     pub fn begin_session(&mut self) {
+        // A short visit must not erase an earned introduction. Speed and
+        // copying windows, run limits and the per-session cap still restart.
+        let earned = self.state.controller.recognition_good.min(2);
         self.state.controller = Controller::default();
+        self.state.controller.recognition_good = earned;
         self.state.text_next = false;
         self.state.session_completed = false;
     }
@@ -398,7 +466,7 @@ impl Engine {
         .local_date;
         let check=assessment::check_context(p,&self.history,&date).map(|(c,r)|json!({"c":c.character_wpm,"e":c.effective_wpm,"material":format!("{:?}",c.material),"repertoire":r}));
         view(
-            json!({"policy":POLICY,"introduced":p.introduced,"entryComplete":p.entry_complete,
+            json!({"policy":POLICY,"path":{"next":planner::web_introduction(p),"earned":self.state.controller.recognition_good.min(2),"introducedThisSession":self.state.controller.introduced_this_session},"introduced":p.introduced,"entryComplete":p.entry_complete,
             "recognitionC":p.recognition_c,"copyingC":p.copying_c,"copyingE":p.copying_e,
             "timeout":p.timeout_seconds,"sessions":p.sessions,"volume":p.volume,"frequency":p.tone_hz,
             "nextMode":if self.state.controller.next_mode==Mode::Recognition{"recognition"}else{"copying"},
@@ -454,7 +522,7 @@ impl Engine {
                 rng.shuffle(&mut symbols);
                 symbols.into_iter().map(|c| (c, false)).collect()
             } else if source == "guided" {
-                let p = planner::recognition(
+                let p = planner::web_recognition(
                     &work,
                     &self.state.learner,
                     now,
@@ -463,6 +531,20 @@ impl Engine {
                 );
                 reason = p.reason;
                 p.trials.into_iter().map(|t| (t.symbol, t.teach)).collect()
+            } else if source == "tool" && v["contrast"] == true {
+                let symbols: Vec<_> = work.introduced.chars().collect();
+                if symbols.len() != 2 {
+                    return Err(error("contrast requires two distinct sounds"));
+                }
+                let mut pair = symbols.repeat(10);
+                rng.shuffle(&mut pair);
+                reason = "Two-choice contrast · manual practice only".into();
+                pair.into_iter().map(|c| (c, false)).collect()
+            } else if source == "demo" && work.introduced == "KM" {
+                // Cover both contrasts twice, with one extra random occurrence.
+                let mut demo = ['K', 'K', 'M', 'M', if rng.unit() < 0.5 { 'K' } else { 'M' }];
+                rng.shuffle(&mut demo);
+                demo.into_iter().map(|c| (c, false)).collect()
             } else {
                 let symbols: Vec<_> = work.introduced.chars().collect();
                 (0..if source == "demo" { 5 } else { 20 })
@@ -773,7 +855,11 @@ impl Engine {
         let correct = c.response.is_some_and(|r| r.character == c.symbol);
         let assisted = a.work.assisted(c.symbol, now as i64) || c.replay;
         a.work.finish_trial(c.symbol);
-        a.events.push(LearningEvent::Finish(c.symbol));
+        a.events.push(if c.replay {
+            LearningEvent::ReplayFinish(c.symbol, a.record.trials.len() as u32)
+        } else {
+            LearningEvent::Finish(c.symbol)
+        });
         if a.record.kind == Kind::Entry {
             let clean = !c.compromised;
             a.events.push(LearningEvent::Placement(
@@ -931,9 +1017,42 @@ impl Engine {
             let copy=self.state.learner.estimate(c,Context::copying(self.state.profile.copying_c,self.state.profile.copying_e,Material::Groups),now as i64);
             json!({"symbol":c.to_string(),"introduced":self.state.profile.introduced.contains(c),"recognition":estimate(&r),"copying":estimate(&copy),
                 "due":self.state.profile.reviews.get(&c).is_some_and(|r|r.due_ms<=now as i64)})}).collect();
-        view(
-            json!({"graphs":data.graphs,"characters":chars,"history":self.history.iter().rev().take(if range==progress::Range::All{usize::MAX}else if range==progress::Range::Hundred{100}else{30}).map(|r|json!({"kind":format!("{:?}",r.kind),"details":progress::history_detail(r)})).collect::<Vec<_>>()}),
-        )
+        // Keep full-history last dates for return hints, but only send recent timestamps
+        // for day grouping. The browser knows local midnight and daylight-saving rules.
+        let guided = |kind| {
+            self.history
+                .iter()
+                .filter(move |r| {
+                    r.kind == kind
+                        && r.utc_ms <= now as i64
+                        && r.completed
+                        && !r.manual_override
+                        && r.compromised.is_none()
+                })
+                .map(|r| r.utc_ms)
+        };
+        let recent = |kind| {
+            let cutoff = (now as i64).saturating_sub(29 * 86_400_000);
+            guided(kind).filter(|&at| at >= cutoff).collect::<Vec<_>>()
+        };
+        let limit = match range {
+            progress::Range::All => usize::MAX,
+            progress::Range::Hundred => 100,
+            progress::Range::Thirty => 30,
+        };
+        let history: Vec<_> = self
+            .history
+            .iter()
+            .rev()
+            .take(limit)
+            .map(|r| json!({"kind":format!("{:?}",r.kind),"details":progress::history_detail(r)}))
+            .collect();
+        view(json!({
+            "lastGuided": {"recognition": guided(Kind::Recognition).max(), "copying": guided(Kind::Copying).max()},
+            "recentGuided": {"recognition": recent(Kind::Recognition), "copying": recent(Kind::Copying)},
+            "recall": progress::delayed_recall(&self.history, now as i64),
+            "graphs": data.graphs, "characters": chars, "history": history
+        }))
     }
 }
 impl Default for Engine {
@@ -952,6 +1071,49 @@ impl Engine {
         p.record.policy_audit = None;
         p.record.validate().map_err(error)?;
         p.record.derive().map_err(error)?;
+        // Replay requests are still historical assisted exposures, not answers.
+        // Derive this view before consuming events; no durable Record changes.
+        let recognition = if p.record.context.mode == Mode::Recognition {
+            let mut replay = vec![false; p.record.trials.len()];
+            for event in &p.events {
+                if let LearningEvent::ReplayFinish(c, i) = event {
+                    let i = *i as usize;
+                    if !p.record.trials.get(i).is_some_and(|t| {
+                        t.symbol == *c && t.assisted && t.response.is_none() && !t.explicit_unknown
+                    }) || replay[i]
+                    {
+                        return Err(error("invalid replay marker"));
+                    }
+                    replay[i] = true;
+                }
+            }
+            let mut missed = String::new();
+            let (mut assisted, mut assisted_correct, mut replays) = (0, 0, 0);
+            for (t, replayed) in p.record.trials.iter().zip(replay) {
+                if t.compromised {
+                    continue;
+                }
+                if replayed {
+                    replays += 1;
+                    continue;
+                }
+                let correct = t.response.is_some_and(|r| r.character == t.symbol);
+                if t.assisted {
+                    assisted += 1;
+                    assisted_correct += i32::from(correct);
+                }
+                if !correct && !missed.contains(t.symbol) {
+                    missed.push(t.symbol);
+                }
+            }
+            Some(
+                json!({"assisted":assisted,"assistedCorrect":assisted_correct,"replays":replays,
+                "correct":p.record.metrics.target_count - p.record.metrics.attempt_distance,
+                "missed":missed}),
+            )
+        } else {
+            None
+        };
         if apply && p.source == "guided" {
             for event in p.events {
                 match event {
@@ -964,7 +1126,9 @@ impl Engine {
                         self.state.controller.introduced();
                     }
                     LearningEvent::Disclose(c, at) => self.state.profile.disclose(c, at),
-                    LearningEvent::Finish(c) => self.state.profile.finish_trial(c),
+                    LearningEvent::Finish(c) | LearningEvent::ReplayFinish(c, _) => {
+                        self.state.profile.finish_trial(c)
+                    }
                     LearningEvent::Placement(c, correct, clean, at) => {
                         if p.record.kind == Kind::Entry && clean {
                             self.state.profile.entry_seen.insert(c);
@@ -983,6 +1147,15 @@ impl Engine {
                     .profile
                     .offered_dates
                     .insert(p.record.local_date.clone());
+            }
+            // Only the web session boundary changes. The audit captures the
+            // resulting controller before the unchanged scoring rule runs.
+            if p.record.kind == Kind::Recognition
+                && p.record.completed
+                && p.record.compromised.is_none()
+                && planner::web_introduction(&self.state.profile).is_some()
+            {
+                self.state.controller.reserve_next_lesson();
             }
             p.record
                 .apply_policy(&mut self.state.controller, &mut self.state.profile);
@@ -1004,7 +1177,7 @@ impl Engine {
             }
             .into();
         }
-        let summary = json!({"content":p.record.content,"utc":p.record.utc_ms,"attempt":p.record.metrics.attempt_accuracy,"finalAccuracy":p.record.metrics.final_accuracy,
+        let summary = json!({"recognition":recognition,"content":p.record.content,"utc":p.record.utc_ms,"attempt":p.record.metrics.attempt_accuracy,"finalAccuracy":p.record.metrics.final_accuracy,
             "targets":p.record.metrics.target_count,"decision":p.record.decision,"pace":p.record.pace_summary(),"reason":p.record.selection_reason,
             "gaps":p.record.rescues,"completed":p.record.completed,"interrupted":p.record.compromised,"kind":format!("{:?}",p.record.kind),"source":p.source,
             "details":progress::history_detail(&p.record),"qualifying":p.record.qualifying_check()&&p.source=="guided"});

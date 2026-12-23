@@ -24,19 +24,13 @@ export function CallsignProgress(props: Props) {
   if (props.owner === 'guest')
     return (
       <section className="page callsign-progress callsign-progress-gate">
-        <span className="tool-icon">
-          <Cloud size={26} />
-        </span>
-        <span className="eyebrow">YOUR CALLSIGN JOURNEY</span>
-        <h1>
-          Keep every call
-          <br />
-          <em>with your account.</em>
-        </h1>
-        <p>
-          Sign in to see your callsign results, review missed calls and carry your progress across
-          devices.
-        </p>
+        <div className="station-heading" data-print="radio">
+          <span className="eyebrow">Callsign progress</span>
+          <h1>
+            Review your <em>callsigns.</em>
+          </h1>
+          <p>Sign in to see your first attempts and return to the callsigns you missed.</p>
+        </div>
         <button className="button" onClick={props.onSignin}>
           Sign in for callsign progress <ArrowRight size={17} />
         </button>
@@ -83,7 +77,7 @@ function SavedCallsignProgress({ engine, owner, onPractice }: Props) {
   const exchange = data.filtered.filter((t) => t.first.outcome.exchange_correct !== null);
   return (
     <section className="page callsign-progress" aria-label="Callsign progress">
-      <div className="callsign-progress-heading">
+      <div className="callsign-progress-heading station-heading" data-print="radio">
         <div>
           <span className="eyebrow">YOUR CALLSIGN JOURNEY</span>
           <h1>

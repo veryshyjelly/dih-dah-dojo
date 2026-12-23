@@ -1,0 +1,124 @@
+.straight-key {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 16px auto;
+  text-align: left;
+  line-height: 1.55;
+}
+.straight-key .key-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.straight-key select {
+  border: 1px solid var(--line);
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--page-background);
+  color: var(--ink);
+}
+.straight-key small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.straight-key .send-lever {
+  display: block;
+  border-radius: 12px;
+  padding: 24px 8px;
+  background: var(--ink);
+  color: var(--page-background);
+  font-size: 18px;
+  font-weight: 700;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  box-shadow: 0 5px 0 var(--line);
+}
+.straight-key .send-lever[aria-pressed='true'] {
+  background: #ac3c24;
+  color: white;
+  transform: translateY(4px);
+  box-shadow: none;
+}
+.straight-key .key-tape {
+  border-block: 1px solid var(--line);
+  background: var(--page-background);
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+.straight-key output {
+  display: block;
+  font: 600 28px/1.4 monospace;
+  letter-spacing: 0.08em;
+}
+.straight-key code {
+  font: 16px/1.4 monospace;
+}
+.rhythm-chart {
+  background: var(--theme-soft-background);
+  padding: 16px;
+  border-radius: 10px;
+}
+.rhythm-chart p {
+  margin: 6px 0;
+  font-size: 14px;
+}
+.rhythm-chart code {
+  letter-spacing: 0.18em;
+  font-weight: bold;
+}
+.key-strip {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 60px 1fr;
+  gap: 8px;
+  margin-block: 10px;
+  font: 600 13px var(--font-instrument);
+}
+.key-strip div {
+  display: flex;
+  height: 16px;
+  background: repeating-linear-gradient(to right, transparent 0 9%, var(--line) 9% 10%);
+}
+.key-strip i:nth-child(odd) {
+  background: var(--ink);
+  border-radius: 3px;
+}
+.key-strip + .key-strip i:nth-child(odd) {
+  background: var(--theme-accent-text);
+}
+.rhythm-chart dl div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding-block: 5px;
+  font-size: 13px;
+}
+.rhythm-chart dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.straight-key .paddle-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.paddle-pair .send-lever {
+  padding: 15px 4px 21px;
+  font-size: clamp(15px, 3vw, 18px);
+}
+.paddle-pair .send-lever span {
+  display: block;
+  font: 700 38px/1 var(--font-instrument);
+  margin-bottom: 5px;
+}
+.straight-key label,
+.straight-key select {
+  max-width: 100%;
+}

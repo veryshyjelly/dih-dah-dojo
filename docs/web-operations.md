@@ -94,3 +94,12 @@ allow at least 30 seconds for process shutdown.
 
 The service no longer writes rotating SQLite files. Use a controlled PostgreSQL
 checkpoint for maintenance; this release does not install scheduled backups.
+
+### Coordinating a contract change
+
+Main pushes that change `web/server/app.ts` build and test both artifacts but
+hold automatic Cloudflare publication. After the reviewed API rollout, verify
+`/ready` internally and `/api/session` through the Worker. Confirm main still
+matches the admitted revision, then dispatch **Frontend** on main and check
+its public smoke test. For a coupled protocol change outside `app.ts`, plan
+an explicit hold before merging; this path check cannot infer compatibility.

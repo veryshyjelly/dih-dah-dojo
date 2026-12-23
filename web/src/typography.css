@@ -1,3 +1,9 @@
+@font-face {
+  font-family: 'DM Sans';
+  src: url('/fonts/DM-Sans-5.3.1.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
 /* Official, unmodified Monaspace v1.400. See public/fonts/README.md. */
 @font-face {
   font-family: 'Monaspace Neon';
@@ -31,6 +37,7 @@
 }
 
 :root {
+  --display: 'DM Sans', Arial, sans-serif;
   --font-body: 'Monaspace Neon', ui-monospace, SFMono-Regular, monospace;
   --font-heading: 'Monaspace Argon', var(--font-body);
   --font-instrument: var(--font-body);
@@ -49,7 +56,7 @@ h3 {
     'liga' 0;
 }
 
-:where(.eyebrow, .card-number) {
+:where(.eyebrow) {
   font-family: var(--font-heading);
   font-variant-numeric: tabular-nums;
 }
@@ -58,11 +65,6 @@ h3 {
 :root input[type='number'],
 :where(
   .field-label,
-  .visual-label,
-  .visual-caption,
-  .sound-card-top,
-  .sound-card-bottom small,
-  .intro-strip strong,
   .pace-orbit,
   .workspace-top,
   .workspace-bottom,
@@ -85,7 +87,6 @@ h3 {
 
 /* Reading passages, rather than controls or recorded practice material. */
 :where(
-  .hero-copy > p,
   .page-heading > p,
   .word-intro,
   .story-intro,
@@ -108,9 +109,6 @@ h3 {
 }
 
 /* A handwritten aside: short encouragement, never a task or an answer. */
-.floating-note strong,
-.hero-footnote > span,
-.closing-note h2,
 .aside-note p,
 .word-launch-copy > h2,
 .message-learning-note > h2,
@@ -124,7 +122,6 @@ h3 {
     'calt' 1,
     'liga' 0;
 }
-.hero-footnote > span,
 .aside-note p {
   font-size: max(13px, 1em);
   line-height: 1.6;
@@ -169,4 +166,76 @@ h3 {
     'liga' 0,
     'clig' 0,
     'dlig' 0;
+}
+
+/* Carry the station identity through launchers; practice data stays monospaced. */
+.page
+  :is(
+    .page-heading,
+    .language-heading,
+    .callsign-page-heading,
+    .prosign-page-heading,
+    .message-page-heading,
+    .lp-heading
+  )
+  h1,
+.page > h1,
+.page :is(.welcome-card, .onboarding, .tool-heading, .continue-card) h2 {
+  font-family: var(--display);
+  font-weight: 740;
+  line-height: 1.08;
+  letter-spacing: -0.05em;
+}
+.page
+  :is(
+    .page-heading,
+    .language-heading,
+    .callsign-page-heading,
+    .prosign-page-heading,
+    .message-page-heading,
+    .lp-heading
+  )
+  h1 {
+  font-size: clamp(36px, 4.2vw, 62px);
+}
+.page
+  :is(
+    .page-heading > p,
+    .word-intro,
+    .story-intro,
+    .welcome-card p,
+    .tool-heading p,
+    .callsign-page-heading > p,
+    .prosign-page-heading > p,
+    .message-page-heading > p
+  ) {
+  font: 450 clamp(15px, 1.3vw, 18px)/1.55 var(--display);
+}
+.page .eyebrow {
+  font-size: 11px;
+}
+.page .button,
+.page .text-button,
+.page .profile-toggle,
+.tool-layout .tool-menu button,
+.page .segmented button {
+  font-family: var(--display);
+  font-weight: 620;
+  font-size: 14px;
+}
+.page .button {
+  border-radius: 10px;
+}
+.page .welcome-card > svg {
+  color: var(--sun);
+  margin-bottom: 6px;
+}
+@media (max-width: 520px) {
+  .page .profile-toggle,
+  .page .segmented button {
+    font-size: 12px;
+  }
+  .page .segmented button {
+    padding-inline: 8px;
+  }
 }

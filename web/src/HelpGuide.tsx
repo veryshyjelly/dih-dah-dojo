@@ -107,11 +107,63 @@ export function HelpGuide({
         </div>
         <div className="help-details">
           <details>
+            <summary>What should I practice next?</summary>
+            <p>
+              <strong>First sounds.</strong> Listen to K and M, then try the mixed round. If you get
+              stuck, hear the sound again. On a later visit, skip the examples and try to recall it
+              first.
+            </p>
+            <p>
+              <strong>Returning to practice.</strong> Today’s plan shows four weeks of completed
+              guided blocks. After a week away, start one block from the plan. Its report waits for
+              you. On other days, choose Hold this moment to read coaching after your block syncs.
+            </p>
+            <p>
+              <strong>Continuous copying.</strong> When individual rhythms feel familiar, try short
+              groups. If you can hear each character but fall behind, reduce the overall speed in
+              Tools to add space between characters without stretching their rhythms.
+            </p>
+            <p>
+              <strong>Words and meaning.</strong> Words offers a short set using only introduced
+              letters when they can form words. You can also choose your own letters. Try short
+              words, then a new phrase. Listen for one detail before you copy the entire phrase. For
+              radio exchanges, start with callsigns and prosigns.
+            </p>
+            <p>
+              <strong>Sending by hand.</strong> Under Tools, choose Sending practice. Hear the
+              target, then use F for dit and J for dah or tap the paddles. Hold to repeat. For K,
+              send J, F, J. Choose Straight key to time each mark with Space. Compare both strips,
+              clear the tape and repeat. These timings are approximate and stay on this device.
+            </p>
+            <p>
+              <strong>Head copy.</strong> Under Phrases and messages, Follow a story asks two
+              questions after playback. Compare your meaning with the text, even if your wording
+              differs. These stories do not change progress.
+            </p>
+            <p>
+              <strong>First contact.</strong> In Callsigns, find the calling station, check the
+              report and continue the contact. Ask NAME? or QTH? and listen for the detail before
+              the return question. Try NAME JO to reply, AGN to repeat, or 73 to sign off. This
+              scripted practice is unscored. Choose Use Morse key to send a decoded request instead
+              of typing. Adapt signal conditions changes the next caller after two independent
+              successes or one miss; it holds the pace steady.
+            </p>
+            <p>
+              Try unfamiliar material on another day at the same speed. That is a better comparison
+              than repeating one example until you remember it.
+            </p>
+          </details>
+          <details>
             <summary>How progress is counted</summary>
             <p>
-              Attempt accuracy keeps the original answers; final accuracy includes tail corrections.
-              Replays are assisted. Latency includes typing. Introduced characters are not
-              automatically mastered.
+              Recognition separates independent answers from practice with help. After an example or
+              correction, the same character stays assisted until at least a minute and five other
+              character trials have passed. A replay request is not an answer.
+            </p>
+            <p>
+              In copying, attempt accuracy keeps the original answers; final accuracy includes tail
+              corrections. Latency includes typing. Introduced characters are not automatically
+              mastered.
             </p>
           </details>
           <details>

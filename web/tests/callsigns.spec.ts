@@ -1,3 +1,4 @@
+import { keyPattern } from './key-fixture';
 import { test, expect, type Page } from '@playwright/test';
 import { accountFixture } from './account-fixture';
 
@@ -527,6 +528,153 @@ test('each revision starts its local write immediately even while prior synchron
     expect(await localActivityCount(page)).toBe(0);
   } finally {
     release();
+    fixture.close();
+  }
+});
+
+test('rotation changes operators between calls, never during replays', async ({ page }) => {
+  const fixture = await accountFixture(page);
+  try {
+    await captureAudio(page);
+    await quickSetup(page);
+    await page.getByLabel(/Rotate operators/).check();
+    await page.getByRole('button', { name: 'Start callsign round' }).click();
+    await page.getByRole('button', { name: /^Play call/ }).click();
+    await page.getByRole('button', { name: /^Replay call/ }).click();
+    await page.getByRole('button', { name: /Reveal · assisted/ }).click();
+    await page.getByRole('button', { name: 'Next call' }).click();
+    await page.getByRole('button', { name: /^Play call/ }).click();
+    await expect(page.getByRole('button', { name: /^Replay call/ })).toBeEnabled();
+    const audio = await page.evaluate(() => (window as any).callsignAudioSpecs);
+    expect(audio[1].frequency).toBe(audio[0].frequency);
+    expect(audio[2].frequency).not.toBe(audio[0].frequency);
+    expect(audio[2].e).toBe(60);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('a simulated QSO waits for a reply, retains its RST on repeat and does not rescore', async ({
+  page,
+}) => {
+  test.setTimeout(95000);
+  const fixture = await accountFixture(page);
+  try {
+    await captureAudio(page);
+    await page.goto('/callsigns?path=qso');
+    await page.getByLabel('Character WPM', { exact: true }).fill('60');
+    await page.getByLabel('Effective WPM', { exact: true }).fill('60');
+    await page.getByRole('button', { name: 'Start callsign round' }).click();
+    await page.getByRole('button', { name: /^Play call/ }).click();
+    await expect(page.getByRole('button', { name: /^Replay call/ })).toBeEnabled();
+    const getAudio = () => page.evaluate(() => (window as any).callsignAudio as string[]);
+    const caller = (await getAudio())[0].split(' ')[3];
+    const contact = page.getByRole('region', { name: 'Simulated contact' });
+    await expect(contact).toHaveCount(0);
+    await page.getByLabel('Callsign you heard').fill(caller);
+    await page.getByRole('button', { name: /^Check call/ }).click();
+    await expect(page.locator('.callsign-feedback-labels')).toContainText('Independent · exact');
+    const receive = contact.getByRole('button', { name: 'Receive report' });
+    await expect(receive).toBeDisabled();
+    await contact.getByRole('button', { name: 'Play my reply' }).click();
+    await receive.click();
+    const reportInput = contact.getByLabel('RST report');
+    await expect(reportInput).toBeVisible();
+    const [, reply, answer] = await getAudio();
+    const own = caller === 'M0DDJ' ? 'K1XYZ' : 'M0DDJ';
+    expect(reply).toBe(`${caller} DE ${own} K`);
+    expect(answer).toContain(`${own} DE ${caller} UR RST `);
+    await contact.getByRole('button', { name: 'Repeat report' }).click();
+    await expect(reportInput).toBeEnabled();
+    expect((await getAudio())[3]).toEqual(answer);
+    await reportInput.fill(answer.split(' ')[5]);
+    await reportInput.press('Enter');
+    await expect(contact.getByRole('status')).toContainText('Correct.');
+    await expect(page.locator('.callsign-feedback-labels')).toContainText('Independent · exact');
+    await contact.getByRole('button', { name: 'Continue contact' }).click();
+    const before = (await getAudio()).length;
+    await contact.getByRole('button', { name: 'Use Morse key' }).click();
+    await contact.getByRole('button', { name: 'Dit · F' }).click();
+    await expect(contact.getByLabel('Decoded Morse')).toHaveText('E');
+    await contact.getByRole('button', { name: 'Send keyed reply' }).click();
+    await expect(contact).toContainText('Use one of the requests');
+    expect((await getAudio()).length).toBe(before);
+    await contact.getByRole('button', { name: 'Clear key' }).click();
+    await contact.getByLabel('Key type').selectOption('manual');
+    await keyPattern(page, '-. .- -- . ..--..');
+    await expect(contact.getByLabel('Decoded Morse')).toHaveText('NAME?');
+    await contact.getByRole('button', { name: 'Send keyed reply' }).click();
+    const detail = contact.getByLabel('Station name');
+    await expect(detail).toBeEnabled({ timeout: 20000 });
+    expect((await getAudio()).length).toBe(before + 1);
+    const response = (await getAudio()).at(-1)!;
+    expect(response).toMatch(/^NAME [A-Z]+ UR NAME\? K$/);
+    const name = response.split(' ')[1];
+    await expect(contact).not.toContainText(response);
+    await detail.fill('ZZ');
+    await detail.press('Enter');
+    await expect(contact.getByRole('status')).toContainText('Not quite');
+    await contact.getByRole('button', { name: /AGN/ }).click();
+    await expect(detail).toBeEnabled({ timeout: 20000 });
+    expect((await getAudio()).slice(-2)).toEqual(['AGN K', response]);
+    await detail.fill(name.toLowerCase());
+    await detail.press('Enter');
+    await expect(contact.getByText(/^Correct/)).toBeVisible();
+    await page.keyboard.press('F5');
+    await page.getByRole('button', { name: /I’m ready/ }).click();
+    await expect(contact.getByLabel('Station log')).toContainText(name);
+    await contact.getByRole('button', { name: 'Use typed replies' }).click();
+    const message = contact.getByLabel('Your CW message');
+    await message.fill('name jo');
+    await message.press('Enter');
+    await expect(contact).toContainText('R TNX JO K');
+    await contact.getByRole('button', { name: /Sign off/ }).click();
+    await expect(contact.getByRole('status')).toContainText('Contact complete', { timeout: 20000 });
+    expect((await getAudio()).at(-1)).toBe(`73 JO DE ${caller}`);
+    await expect(page.locator('.callsign-feedback-labels')).toContainText('Independent · exact');
+    expect(await localActivityCount(page)).toBe(1);
+    await page.getByRole('button', { name: 'Next call' }).click();
+    await expect(contact).toHaveCount(0);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('adaptive signal uses actual generated conditions, holds on replay and eases on a miss', async ({
+  page,
+}) => {
+  const fixture = await accountFixture(page);
+  try {
+    await captureAudio(page);
+    await quickSetup(page);
+    await page.getByRole('button', { name: 'Let this round adapt' }).click();
+    await page.getByLabel(/Rotate operators/).check();
+    await page.getByLabel(/Adapt signal conditions/).check();
+    await expect(page.getByLabel(/Rotate operators/)).not.toBeChecked();
+    await expect(page.getByRole('button', { name: 'Keep a steady pace' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await page.getByRole('button', { name: 'Start callsign round' }).click();
+    for (const [i, condition] of ['clean', 'clean', 'noise', 'noise', 'clean'].entries()) {
+      await page.getByRole('button', { name: /^Play call/ }).click();
+      const replay = page.getByRole('button', { name: /^Replay call/ });
+      await expect(replay).toBeEnabled();
+      const current = () => page.evaluate(() => (window as any).callsignAudioSpecs.at(-1));
+      const sent = await current();
+      expect(sent.condition).toBe(condition);
+      expect(sent.e).toBe(60);
+      if (i === 2) {
+        await replay.click();
+        await expect(replay).toBeEnabled();
+        expect(await current()).toMatchObject({ text: sent.text, condition });
+      }
+      await page.getByLabel('Callsign you heard').fill(i === 3 ? 'ZZZ' : sent.text);
+      await page.getByRole('button', { name: /^Check call/ }).click();
+      await page.getByRole('button', { name: i === 4 ? 'Finish this round' : 'Next call' }).click();
+    }
+    await expect.poll(() => localActivityCount(page)).toBe(5);
+  } finally {
     fixture.close();
   }
 });

@@ -4,6 +4,7 @@ import { ServiceError, unavailable } from './errors';
 export type Job = {
   state: Uint8Array;
   packet?: Uint8Array;
+  recent?: Uint8Array[];
   apply?: boolean;
   action?: string;
   values?: Record<string, unknown>;

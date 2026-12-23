@@ -1,12 +1,10 @@
 export function Privacy() {
   return (
     <section className="page privacy-page">
-      <div className="page-heading">
+      <div className="page-heading station-heading" data-print="landscape">
         <span className="eyebrow">YOUR PRACTICE, YOUR DATA</span>
         <h1>
-          A little clarity.
-          <br />
-          <em>A little peace of mind.</em>
+          Privacy <em>at the dojo.</em>
         </h1>
         <p>Privacy information · updated November 14, 2026</p>
       </div>
@@ -16,6 +14,11 @@ export function Privacy() {
           Public listening tools and the five-sound demo run in your browser. Dojo does not record
           your microphone or request microphone access. Custom text becomes account history only
           when you save a signed-in manual drill.
+        </p>
+        <p>
+          Choosing device practice saves a guided learning checkpoint in this browser’s local
+          storage, separately for keyboard and touch. It is visible to others using this browser, is
+          not uploaded to an account, and can be removed by clearing site data.
         </p>
         <p>
           Word and story activities, responses, reveals, replay use and story bookmarks are saved on
@@ -40,11 +43,12 @@ export function Privacy() {
         </p>
         <h2>Cookies and pending practice</h2>
         <p>
-          Essential session cookies keep you signed in. The appearance toggle stores your light/dark
-          preference in this browser’s local storage. If a result cannot sync, this browser retains
-          an account-scoped copy in IndexedDB until it is acknowledged. Signing out preserves
-          pending results for that same account; avoid leaving them on a shared browser. Clearing
-          browser storage removes unsynced results.
+          Essential session cookies keep you signed in. This browser’s local storage remembers your
+          light/dark preference and your daily focus. Focus is separate for each account and input
+          profile and does not sync. If a result cannot sync, this browser retains an account-scoped
+          copy in IndexedDB until it is acknowledged. Signing out preserves pending results for that
+          same account; avoid leaving them on a shared browser. Clearing browser storage removes
+          unsynced results.
         </p>
         <h2>Your choices</h2>
         <p>

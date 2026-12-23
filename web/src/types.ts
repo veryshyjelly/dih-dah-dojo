@@ -3,6 +3,7 @@ export type InputProfile = 'keyboard' | 'touch';
 export type User = { id: string; name: string; email: string; image?: string };
 export type Snapshot = {
   policy: string;
+  path?: { next: string | null; earned: number; introducedThisSession: boolean };
   introduced: string;
   entryComplete: boolean;
   recognitionC: number;
@@ -22,6 +23,13 @@ export type Snapshot = {
   };
 };
 export type Summary = {
+  recognition: {
+    correct: number;
+    assisted: number;
+    assistedCorrect: number;
+    replays: number;
+    missed: string;
+  } | null;
   attempt: number | null;
   finalAccuracy: number | null;
   targets: number;
@@ -68,6 +76,15 @@ export type Graph = {
   trend: string | null;
 };
 export type Progress = {
+  recentGuided: Record<Snapshot['nextMode'], number[]>;
+  lastGuided: Record<Snapshot['nextMode'], number | null>;
+  recall: {
+    day: number;
+    reached: number;
+    returned: number;
+    correct: number;
+    baseline_correct: number;
+  }[];
   graphs: Graph[];
   characters: CharacterEstimate[];
   history: { kind: string; details: string[] }[];

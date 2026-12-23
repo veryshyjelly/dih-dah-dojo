@@ -1,5 +1,8 @@
+import { loadFocus, saveFocus, forgetFocus } from './practice-focus';
+import { DailyPlan } from './DailyPlan';
+import { blockCoaching, type Goal, type FollowUp } from './curriculum';
+import { Home } from './Home';
 import { BackupControls } from './BackupControls';
-import { CallsignPractice } from './CallsignPractice';
 import { CallsignProgress } from './CallsignProgress';
 import { ProsignPractice } from './ProsignPractice';
 import { ProsignProgress } from './ProsignProgress';
@@ -40,7 +43,9 @@ import {
   Mail,
 } from 'lucide-react';
 import { EngineClient } from './engine-client';
-import { Training, type TrainingView } from './training';
+import { LocalPath } from './local-path';
+import { CharacterPath } from './CharacterPath';
+import { canContinue, Training, type TrainingView } from './training';
 import { audio } from './audio';
 import { Privacy } from './Privacy';
 import { ThemeToggle } from './ThemeToggle';
@@ -60,23 +65,36 @@ import {
   type Graph,
   type CharacterEstimate,
 } from './types';
+function unavailable(activity: string) {
+  return {
+    default: () => (
+      <section className="page" role="alert">
+        <h1>{activity} could not be opened.</h1>
+        <p>Your saved activity is still intact. Reload the page to retry.</p>
+        <button className="button" onClick={() => location.reload()}>
+          Reload page
+        </button>
+      </section>
+    ),
+  };
+}
+const StraightKey = lazy(() =>
+  import('./StraightKey')
+    .then((m) => ({ default: m.StraightKey }))
+    .catch(() => unavailable('Sending practice')),
+);
 const MessagePractice = lazy(() =>
   import('./MessagePractice')
     .then((module) => ({ default: module.MessagePractice }))
-    .catch(() => ({
-      default: () => (
-        <section className="page" role="alert">
-          <h1>Connected listening could not be opened.</h1>
-          <p>Your saved activity is still intact. Reload the page to retry.</p>
-          <button className="button" onClick={() => location.reload()}>
-            Reload page
-          </button>
-        </section>
-      ),
-    })),
+    .catch(() => unavailable('Connected listening')),
+);
+const CallsignPractice = lazy(() =>
+  import('./CallsignPractice')
+    .then((module) => ({ default: module.CallsignPractice }))
+    .catch(() => unavailable('Callsign training')),
 );
 const empty: Snapshot = {
-  policy: 'cw-policy-v1.2',
+  policy: 'cw-policy-v1.3',
   introduced: '',
   entryComplete: false,
   recognitionC: 20,
@@ -128,14 +146,6 @@ function callsignReview(query: string): string[] {
   }
 }
 const seed = () => crypto.getRandomValues(new Uint32Array(1))[0];
-function Mark({ small = false }: { small?: boolean }) {
-  return (
-    <span className={`brand-mark ${small ? 'small' : ''}`} aria-hidden="true">
-      <i />
-      <b />
-    </span>
-  );
-}
 function Button({
   children,
   onClick,
@@ -229,9 +239,14 @@ export default function App() {
   const [known, setKnown] = useState('');
   const [lesson, setLesson] = useState(false);
   const [heard, setHeard] = useState<string[]>([]);
+  const [playingLesson, setPlayingLesson] = useState('');
+  const [device] = useState(() => new LocalPath());
+  const [local, setLocal] = useState(false);
+  const [checking, setChecking] = useState(true);
   const [engine] = useState(() => new EngineClient());
   const revision = useRef(0);
   const epoch = useRef('');
+  const [goal, setGoal] = useState<Goal>('fluency');
   const [range, setRange] = useState(30);
   const [training] = useState(() => new Training(engine, saveBlock, endSession));
   const [session, setSession] = useState<TrainingView>(training.view);
@@ -263,12 +278,13 @@ export default function App() {
           setUser(response.user);
           await loadProfile();
           await syncOutbox();
-        }
-      })
-      .catch(() => {});
+        } else await loadLocal();
+      }, loadLocal)
+      .finally(() => setChecking(false));
     const pop = () => {
       window.dispatchEvent(new Event('dojo-navigation'));
       cancelPreview();
+      setLesson(false);
       void training.leave().then(async () => {
         await audio.stop();
         setRoute(routeFromPath());
@@ -308,12 +324,15 @@ export default function App() {
         return;
       }
       if (session.phase === 'summary') {
+        if (event.target instanceof HTMLButtonElement && ['Enter', ' '].includes(event.key)) return;
         if (event.key === ' ') {
           event.preventDefault();
-          training.hold();
+          if (!lessonReady()) training.hold();
         } else if (event.key === 'Enter') {
           event.preventDefault();
-          void training.continue();
+          if (lessonReady()) {
+            if (!event.repeat) newRecognition();
+          } else void training.continue();
         } else if (event.key === 'Escape') {
           event.preventDefault();
           void training.end();
@@ -349,6 +368,16 @@ export default function App() {
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   }, [session.phase, session.mode]);
+  function lessonReady() {
+    const path = snapshotRef.current.path;
+    return (
+      training.view.source === 'guided' &&
+      canContinue(training.view.sync) &&
+      path?.earned === 2 &&
+      path.next
+    );
+  }
+  const newRecognition = () => void training.leave().then(() => start('recognition'));
   async function openHelp() {
     try {
       window.dispatchEvent(new Event('dojo-help-opening'));
@@ -371,6 +400,40 @@ export default function App() {
     return result;
   }
   const historyCache = useRef<{ key: string; records: string[] } | null>(null);
+  async function loadLocal() {
+    const input = profileRef.current;
+    setLocal(false);
+    try {
+      if (await device.restore(engine, input)) {
+        await refresh();
+        setLocal(true);
+      }
+    } catch {
+      await engine.call('load', new Uint8Array());
+      await refresh();
+      notify('The device checkpoint could not be opened. Starting a new path replaces it.');
+    }
+  }
+  async function beginLocal() {
+    if (checking || userRef.current || loading) return;
+    try {
+      await audio.enable();
+      await training.leave();
+      if (!local) {
+        await engine.call('load', new Uint8Array());
+        await engine.call('bootstrap', 'KM', Date.now());
+        // Demo answers never earn credit, but recent examples are still assistance.
+        if (session.source === 'demo' && session.summary)
+          await engine.call('initial_disclosure', 'KM', Date.now());
+        await refresh();
+        setLocal(true);
+        await device.save(engine, profileRef.current);
+      }
+      await start('recognition');
+    } catch (error) {
+      notify(error);
+    }
+  }
   async function loadProfile(retry = true): Promise<void> {
     const owner = userRef.current?.id,
       input = profileRef.current;
@@ -405,9 +468,11 @@ export default function App() {
       historyCache.current = { key, records };
       revision.current = p.revision;
       epoch.current = p.epoch;
+      setGoal(loadFocus(p.epoch, input));
       await engine.call('load', api.fromBase64(p.state));
       for (const record of records.toReversed())
         await engine.call('history_add', api.fromBase64(record));
+      await engine.call('recover_path', p.records.length);
       await refresh();
       setProgress(await engine.json<Progress>('progress', Date.now(), range));
     } catch (error) {
@@ -439,6 +504,7 @@ export default function App() {
     if (source === 'demo') return 'Demo complete · no account data saved';
     if (!userRef.current) {
       await refresh();
+      if (source === 'guided') return device.save(engine, profileRef.current);
       return 'Manual practice · not saved to an account';
     }
     const block = {
@@ -460,6 +526,8 @@ export default function App() {
         return 'Saved as extra practice · newer progress preserved';
       }
       await refresh();
+      if (source === 'guided')
+        setProgress(await engine.json<Progress>('progress', Date.now(), range));
       return source === 'guided' ? 'Synced' : 'Manual practice synced';
     } catch {
       await refresh();
@@ -500,6 +568,10 @@ export default function App() {
       } catch (error) {
         notify(error);
       }
+    } else {
+      await engine.call('end_session');
+      await device.save(engine, profileRef.current);
+      await refresh();
     }
   }
   function cancelPreview() {
@@ -538,68 +610,98 @@ export default function App() {
     }
   }
   async function chooseProfile(next: InputProfile) {
-    if (next === profile || training.active || loading || syncingRef.current) return;
-    await training.leave();
-    setProfile(next);
-    profileRef.current = next;
-    setProgress(null);
-    await engine.call('load', new Uint8Array());
-    await refresh();
-    if (userRef.current) await loadProfile();
+    if (checking || next === profile || training.active || loading || syncingRef.current) return;
+    setLoading(true);
+    try {
+      await training.leave();
+      setProfile(next);
+      profileRef.current = next;
+      setProgress(null);
+      await engine.call('load', new Uint8Array());
+      await refresh();
+      if (userRef.current) await loadProfile();
+      else await loadLocal();
+    } finally {
+      setLoading(false);
+    }
   }
-  async function start(mode = 'adaptive', source = 'guided', extra: Record<string, unknown> = {}) {
+  async function start(
+    mode = 'adaptive',
+    source = 'guided',
+    extra: Record<string, unknown> = {},
+    holdFirst = false,
+  ) {
+    if (route === 'home') window.dispatchEvent(new Event('dojo-navigation'));
     cancelPreview();
     try {
-      if (source === 'guided' && !userRef.current) {
-        setSignin(true);
-        return;
-      }
+      if (source === 'guided' && !userRef.current && !snapshotRef.current.entryComplete) return;
       await audio.enable();
       if (source === 'guided') {
-        await profileAction('begin');
+        if (userRef.current) await profileAction('begin');
+        else await engine.call('begin_session');
       } else if (source === 'demo') {
+        if (userRef.current) return;
         await engine.call('load', new Uint8Array());
+        if (heard.length) await engine.call('initial_disclosure', heard.join(''), Date.now());
       }
+      window.scrollTo(0, 0);
       setRoute('practice');
       history.pushState({}, '', '/practice');
-      await training.start({
-        mode,
-        source,
-        characters: source === 'demo' ? 'KM' : SYMBOLS,
-        ...extra,
-      });
+      await training.start(
+        {
+          mode,
+          source,
+          characters: source === 'demo' ? 'KM' : SYMBOLS,
+          ...extra,
+        },
+        holdFirst,
+      );
     } catch (error) {
       notify(error);
     }
   }
-  async function beginFresh() {
-    if (!userRef.current) {
-      setSignin(true);
-      return;
-    }
+  async function followUp(action: FollowUp) {
+    await training.leave();
+    if (typeof action === 'object')
+      return start('recognition', 'tool', {
+        characters: action.pair,
+        contrast: true,
+        c: snapshot.recognitionC,
+      });
+    if (action === 'plan') return navigate('practice');
+    if (action === 'radio') return navigate('callsigns', '?path=qso');
+    return navigate('words', action === 'head' ? '?mode=messages&path=head' : '');
+  }
+  function beginFresh() {
+    window.dispatchEvent(new Event('dojo-navigation'));
     setHeard([]);
+    setPlayingLesson('');
     setLesson(true);
   }
+  function closeLesson() {
+    cancelPreview();
+    setLesson(false);
+    void audio.stop();
+  }
   async function hearLesson(symbol: string) {
+    const generation = ++previewGeneration.current;
+    const current = () => generation === previewGeneration.current;
+    setPlayingLesson(symbol);
     try {
-      setPreview(`Listening to ${symbol}`);
-      const sound = await audio.play({
-        text: symbol,
-        c: 20,
-        e: 20,
-        rescue: false,
-      });
-      if (await sound.finished) return;
+      const sound = await audio.play({ text: symbol, c: 20, e: 20, rescue: false }, current);
+      if ((await sound.finished) || !current()) return;
       setHeard((old) => [...new Set([...old, symbol])]);
-      setPreview('Ready to listen');
     } catch (error) {
-      notify(error);
+      if (current()) notify(error);
+    } finally {
+      if (current()) setPlayingLesson('');
     }
   }
   async function finishLesson() {
+    closeLesson();
+    if (!user) return start('recognition', 'demo');
     try {
       await profileAction('bootstrap', { known: 'KM', taught: true });
-      setLesson(false);
       await start();
     } catch (error) {
       notify(error);
@@ -659,8 +761,10 @@ export default function App() {
     await engine.call('load', new Uint8Array());
     await refresh();
     setProgress(null);
+    await loadLocal();
     await navigate('home');
   }
+  const nextLesson = snapshot.path?.earned === 2 && snapshot.path.next;
   const busy = training.active || session.phase === 'summary';
   const progressMode = ['words', 'stories', 'callsigns', 'prosigns'].includes(
     new URLSearchParams(query).get('mode') || '',
@@ -675,10 +779,8 @@ export default function App() {
           onClick={() => void navigate('home')}
           aria-label="Dih Dah Dojo home"
         >
-          <Mark />
-          <span>
-            dih dah<span className="brand-dojo">dojo</span>
-          </span>
+          <img src="/favicon.svg" alt="" width="42" height="37" />
+          <span>Dih Dah Dojo</span>
         </button>
         <nav aria-label="Main navigation">
           {(
@@ -709,7 +811,6 @@ export default function App() {
           ))}
         </nav>
         <div className="header-actions">
-          <ThemeToggle />
           <button
             className="icon-button help-button"
             aria-label="Help"
@@ -718,6 +819,7 @@ export default function App() {
           >
             <HelpCircle size={19} />
           </button>
+          <ThemeToggle />
           {user ? (
             <button
               className="account-button"
@@ -737,10 +839,20 @@ export default function App() {
       <main>
         {busy || session.phase === 'finished' || session.phase === 'error' ? (
           <TrainingScreen
+            snapshot={snapshot}
+            onLocal={() => void beginLocal()}
+            onRecognition={newRecognition}
             training={training}
             session={session}
             profile={profile}
+            coaching={
+              session.summary && session.sync === 'Synced' && progress
+                ? blockCoaching(session.summary, progress.characters, goal)
+                : null
+            }
+            onFollowUp={(action) => void followUp(action)}
             onClose={() => void training.leave()}
+            onRepeat={() => void training.leave().then(beginFresh)}
             onSignin={() => setSignin(true)}
             onRetry={() => void syncOutbox()}
             syncing={syncing}
@@ -750,30 +862,35 @@ export default function App() {
             {route === 'home' && (
               <Home
                 onStart={() =>
-                  void (user
+                  void (user || local
                     ? snapshot.entryComplete
                       ? start()
                       : navigate('practice')
-                    : start('recognition', 'demo'))
+                    : beginFresh())
                 }
                 onTools={() => void navigate('tools')}
                 onPractice={() => void navigate('practice')}
                 onWords={() => void navigate('words')}
                 onCallsigns={() => void navigate('callsigns')}
                 onProsigns={() => void navigate('prosigns')}
-                user={user}
+                signedIn={!!user || local}
+                reference={reference}
+                onHelp={() => void openHelp()}
+                onError={notify}
+                dialogOpen={signin || help || lesson}
               />
             )}
             {route === 'practice' && (
               <section className="page">
-                <div className="page-heading">
-                  <span className="eyebrow">YOUR DAILY PRACTICE</span>
+                <div className="page-heading station-heading" data-print="phones">
+                  <span className="eyebrow">01 / Character practice</span>
                   <h1>
-                    A little focus.
-                    <br />
-                    <em>A steadier ear.</em>
+                    Hear each <em>character.</em>
                   </h1>
-                  <p>Pick up where you are. We’ll find the right pace together.</p>
+                  <p>
+                    Listen for one rhythm at a time. Then put the sounds together in a continuous
+                    stream.
+                  </p>
                 </div>
                 <div className="practice-layout">
                   <div className="practice-main">
@@ -782,54 +899,57 @@ export default function App() {
                       <div className="segmented">
                         <button
                           className={profile === 'keyboard' ? 'selected' : ''}
+                          disabled={checking || loading || syncing}
+                          aria-pressed={profile === 'keyboard'}
                           onClick={() => void chooseProfile('keyboard')}
                         >
                           <Keyboard size={15} /> Keyboard
                         </button>
                         <button
                           className={profile === 'touch' ? 'selected' : ''}
+                          disabled={checking || loading || syncing}
+                          aria-pressed={profile === 'touch'}
                           onClick={() => void chooseProfile('touch')}
                         >
                           <Hand size={15} /> Touch
                         </button>
                       </div>
                     </div>
-                    {!user ? (
-                      <div className="welcome-card">
-                        <Headphones size={33} />
-                        <h2>Make this your space.</h2>
-                        <p>
-                          Sign in to find your starting point, train at your pace, and take your
-                          progress with you.
-                        </p>
-                        <Button onClick={() => setSignin(true)}>
-                          Start your learning journey <ArrowRight size={17} />
-                        </Button>
-                        <button
-                          className="text-button"
-                          onClick={() => void start('recognition', 'demo')}
-                        >
-                          Try five sounds first <Play size={14} />
-                        </button>
-                      </div>
-                    ) : loading ? (
+                    {checking || loading ? (
                       <div className="loading-card">
                         <LoaderCircle className="spin" /> Preparing your studio…
+                      </div>
+                    ) : !user && !local ? (
+                      <div className="welcome-card">
+                        <span className="eyebrow">FREE LESSON · K &amp; M</span>
+                        <h2>Meet your first two sounds.</h2>
+                        <p>
+                          Listen to K and M, then identify five sounds in a mixed order. No account
+                          needed. Continue on this device to learn U, R, E and S.
+                        </p>
+                        <Button onClick={beginFresh}>
+                          Try five sounds first <Play size={15} />
+                        </Button>
+                        <Button secondary disabled={checking} onClick={() => void beginLocal()}>
+                          Start guided practice here
+                        </Button>
+                        <p className="fine-print">
+                          Guided progress stays in this browser, separate from your account.
+                        </p>
+                        <button className="text-button" onClick={() => setSignin(true)}>
+                          Sign in for adaptive practice <ArrowRight size={16} />
+                        </button>
                       </div>
                     ) : !snapshot.entryComplete ? (
                       <div className="onboarding">
                         <Pill tone="green">A GOOD PLACE TO BEGIN</Pill>
-                        <h2>
-                          Every good ear
-                          <br />
-                          starts somewhere.
-                        </h2>
+                        <h2>Choose a starting point.</h2>
                         <p>
                           New to Morse? Start with two contrasting sounds. Already know a little?
                           We’ll listen together to find your starting point.
                         </p>
                         <div className="button-row">
-                          <Button onClick={() => void beginFresh()}>
+                          <Button onClick={beginFresh}>
                             I’m starting fresh <ArrowRight size={16} />
                           </Button>
                           <Button secondary onClick={() => void start('placement')}>
@@ -849,40 +969,66 @@ export default function App() {
                       <>
                         <div className="continue-card">
                           <div>
-                            <Pill tone="green">ADAPTIVE PRACTICE</Pill>
-                            <h2>A rhythm of your own.</h2>
+                            <Pill tone="green">
+                              {local ? 'DEVICE PRACTICE' : 'ADAPTIVE PRACTICE'}
+                            </Pill>
+                            <h2>
+                              {nextLesson
+                                ? `Meet ${nextLesson}.`
+                                : 'Recognize one sound at a time.'}
+                            </h2>
                             <p>
-                              Recognition, copying, and a little review.
+                              {nextLesson
+                                ? 'Listen to the new sound first, then practice it alongside familiar sounds.'
+                                : `Listen for the whole character. You have ${snapshot.timeout} seconds after each sound.`}
                               <br />
-                              Around ten minutes, at a pace that follows you.
+                              {progress && <ReviewHint data={progress} />}
                             </p>
                             <Button onClick={() => void start()}>
-                              Continue training <ArrowRight size={18} />
+                              {nextLesson ? `Meet ${nextLesson}` : 'Continue training'}{' '}
+                              <ArrowRight size={18} />
                             </Button>
                           </div>
                           <div className="pace-orbit">
-                            <span>
-                              {snapshot.copyingC}
-                              <small> / {snapshot.copyingE}</small>
-                            </span>
-                            <label>character / overall WPM</label>
+                            <span>{snapshot.recognitionC}</span>
+                            <label>character WPM</label>
                             <i>YOUR NEXT AUTOMATIC PACE</i>
                           </div>
                         </div>
-                        <div className="mode-cards">
-                          <button onClick={() => void start('recognition')}>
-                            <Headphones />
-                            <h3>Recognize a sound</h3>
-                            <p>One character. Your first instinct.</p>
-                            <ArrowUpRight />
-                          </button>
-                          <button onClick={() => void start('copying')}>
-                            <Keyboard />
-                            <h3>Stay with the stream</h3>
-                            <p>Listen, type, miss a little, rejoin.</p>
-                            <ArrowUpRight />
-                          </button>
-                        </div>
+                        <CharacterPath snapshot={snapshot} />
+                        {local && (
+                          <p className="fine-print">
+                            Guest path · {profile}. Saved separately from accounts on this browser
+                            when storage is available.
+                          </p>
+                        )}
+                        {progress && (
+                          <DailyPlan
+                            data={progress}
+                            next={snapshot.nextMode}
+                            goal={goal}
+                            choose={(value) => {
+                              setGoal(value);
+                              saveFocus(epoch.current, profile, value);
+                            }}
+                            drill={(characters) =>
+                              void start('recognition', 'tool', {
+                                characters,
+                                contrast: true,
+                                c: snapshot.recognitionC,
+                              })
+                            }
+                            launch={(mode, returning) => void start(mode, 'guided', {}, returning)}
+                            extend={(goal) =>
+                              goal === 'radio'
+                                ? void navigate('callsigns', '?path=qso')
+                                : void navigate(
+                                    'words',
+                                    goal === 'meaning' ? '?mode=messages&path=head' : '',
+                                  )
+                            }
+                          />
+                        )}
                         {snapshot.checkOffer && (
                           <div className="check-offer">
                             <Target />
@@ -902,7 +1048,7 @@ export default function App() {
                     )}
                   </div>
                   <aside className="practice-aside">
-                    <span className="eyebrow">A LITTLE AT A TIME</span>
+                    <span className="eyebrow">YOUR ALPHABET</span>
                     <h2>
                       {snapshot.introduced.length}
                       <span> / 42</span>
@@ -960,6 +1106,7 @@ export default function App() {
                     }
                   >
                     <MessagePractice
+                      initialHeadCopy={new URLSearchParams(query).get('path') === 'head'}
                       key={`messages-${user?.id || 'guest'}-${query}`}
                       engine={engine}
                       owner={user?.id || 'guest'}
@@ -974,7 +1121,7 @@ export default function App() {
                   <section className="page language-page" aria-label="Word training">
                     <div className="tool-panel">
                       <LanguagePractice
-                        key={`word-${user?.id || 'guest'}`}
+                        key={`word-${user?.id || 'guest'}-${profile}-${snapshot.entryComplete}`}
                         kind="word"
                         engine={engine}
                         owner={user?.id || 'guest'}
@@ -1032,6 +1179,7 @@ export default function App() {
             )}
             {route === 'tools' && (
               <Tools
+                key={query}
                 engine={engine}
                 reference={reference}
                 snapshot={snapshot}
@@ -1047,16 +1195,26 @@ export default function App() {
               />
             )}
             {route === 'callsigns' && (
-              <CallsignPractice
-                key={`callsigns-${user?.id || 'guest'}-${query}`}
-                engine={engine}
-                owner={user?.id || 'guest'}
-                snapshot={snapshot}
-                input={profile}
-                reviewItems={callsignReview(query)}
-                onProgress={() => void navigate('progress', '?mode=callsigns')}
-                onSignin={() => setSignin(true)}
-              />
+              <Suspense
+                fallback={
+                  <section className="page" aria-busy="true">
+                    <p role="status">Opening callsign training…</p>
+                  </section>
+                }
+              >
+                <CallsignPractice
+                  alphabet={reference}
+                  initialQso={new URLSearchParams(query).get('path') === 'qso'}
+                  key={`callsigns-${user?.id || 'guest'}-${query}`}
+                  engine={engine}
+                  owner={user?.id || 'guest'}
+                  snapshot={snapshot}
+                  input={profile}
+                  reviewItems={callsignReview(query)}
+                  onProgress={() => void navigate('progress', '?mode=callsigns')}
+                  onSignin={() => setSignin(true)}
+                />
+              </Suspense>
             )}
             {route === 'prosigns' && (
               <ProsignPractice
@@ -1155,6 +1313,7 @@ export default function App() {
                     data={progress}
                     snapshot={snapshot}
                     profile={profile}
+                    profileBusy={checking || loading || syncing}
                     onProfile={chooseProfile}
                     range={range}
                     onRange={async (value) => {
@@ -1237,7 +1396,7 @@ export default function App() {
       </main>
       <footer className="site-footer">
         <div>
-          <Mark small />
+          <img src="/favicon.svg" alt="" width="29" height="26" />
           <span>A little practice. A little more fluent.</span>
         </div>
         <div>
@@ -1305,7 +1464,7 @@ export default function App() {
             className="text-button"
             onClick={() => {
               setSignin(false);
-              void start('recognition', 'demo');
+              beginFresh();
             }}
           >
             Try five sounds first <ArrowRight size={14} />
@@ -1313,37 +1472,49 @@ export default function App() {
         </Modal>
       )}
       {lesson && (
-        <Modal
-          title="Two sounds. A beginning."
-          onClose={() => {
-            setLesson(false);
-            void audio.stop();
-          }}
-        >
+        <Modal title="Listen to K and M." className="first-lesson" onClose={closeLesson}>
           <p>
-            Listen to each character as a whole sound. You don’t need to count the dots and dashes.
+            Play both sounds. K has a quick beat in the middle. M has two even, longer beats. Listen
+            for the rhythm as a whole.
           </p>
           <div className="lesson-cards">
             {['K', 'M'].map((c) => (
               <button
                 key={c}
+                aria-label={`Listen to ${c}`}
+                disabled={!!playingLesson}
                 onClick={() => void hearLesson(c)}
                 className={heard.includes(c) ? 'heard' : ''}
               >
                 <strong>{c}</strong>
                 <span>
-                  <Play size={14} /> Listen {heard.includes(c) && <Check size={14} />}
+                  <Play size={14} />{' '}
+                  {playingLesson === c ? 'Playing' : heard.includes(c) ? 'Again' : 'Listen'}{' '}
+                  {heard.includes(c) && <Check size={14} />}
                 </span>
               </button>
             ))}
           </div>
-          <p className="fine-print">
-            These first repetitions are assisted. Independent evidence comes with time and a little
-            space.
+          <p aria-live="polite">
+            {profile === 'touch' ? 'Tap' : 'Type'} K or M after each sound. The same letter can come
+            up again.{' '}
+            {user ? 'Early repetitions are assisted.' : 'This five-sound lesson isn’t saved.'}
           </p>
-          <Button disabled={heard.length < 2} onClick={() => void finishLesson()}>
-            I’ve heard both. Let’s begin. <ArrowRight size={15} />
+          <Button
+            disabled={heard.length < 2 || !!playingLesson}
+            onClick={() => void finishLesson()}
+          >
+            {user ? 'I’ve heard both. Let’s begin.' : 'Start five sounds'} <ArrowRight size={15} />
           </Button>
+          {!user && heard.length === 0 && (
+            <button
+              className="text-button"
+              disabled={!!playingLesson}
+              onClick={() => void finishLesson()}
+            >
+              I know K and M. Skip examples
+            </button>
+          )}
         </Modal>
       )}
       {help && (
@@ -1365,236 +1536,6 @@ export default function App() {
         </Modal>
       )}
     </div>
-  );
-}
-function Home({
-  onStart,
-  onTools,
-  onPractice,
-  onWords,
-  onCallsigns,
-  onProsigns,
-  user,
-}: {
-  onStart: () => void;
-  onTools: () => void;
-  onPractice: () => void;
-  onWords: () => void;
-  onCallsigns: () => void;
-  onProsigns: () => void;
-  user: User | null;
-}) {
-  return (
-    <>
-      <section className="hero">
-        <div className="hero-copy">
-          <span className="eyebrow">
-            <span className="tiny-dot" /> A PLACE TO TUNE IN
-          </span>
-          <h1>
-            Small sounds.
-            <br />
-            Endless
-            <br />
-            <em>possibilities.</em>
-          </h1>
-          <p>
-            Morse code, learned by listening.
-            <br />
-            Find your rhythm with thoughtful practice
-            <br className="desktop-break" /> that grows with you.
-          </p>
-          <div className="button-row">
-            <Button onClick={onStart}>
-              {user ? 'Continue your practice' : 'Find your rhythm'} <ArrowRight size={18} />
-            </Button>
-            <button className="text-button" onClick={onTools}>
-              Explore the tools <ArrowUpRight size={15} />
-            </button>
-          </div>
-          <div className="hero-footnote">
-            <Headphones size={15} />
-            <span>Bring your ears. We’ll take it from there.</span>
-          </div>
-        </div>
-        <div className="hero-visual">
-          <div className="visual-label">
-            <span>THE ART OF PAYING ATTENTION</span>
-            <span>01 — ∞</span>
-          </div>
-          <div className="sound-card">
-            <div className="sound-card-top">
-              <span>
-                <i /> THE LISTENING ROOM
-              </span>
-              <Volume2 size={17} />
-            </div>
-            <div className="sound-orbit">
-              <span className="orbit-ring ring-one" />
-              <span className="orbit-ring ring-two" />
-              <span className="orbit-ring ring-three" />
-              <div className="sound-core">
-                <Mark />
-              </div>
-              <span className="orbit-node node-one" />
-              <span className="orbit-node node-two" />
-            </div>
-            <div className="hero-wave" aria-hidden="true">
-              {Array.from({ length: 49 }, (_, i) => (
-                <i
-                  key={i}
-                  style={{
-                    height: `${8 + Math.abs(Math.sin(i * 0.47)) * Math.sin((i / 48) * Math.PI) * 40}px`,
-                  }}
-                />
-              ))}
-            </div>
-            <div className="sound-card-bottom">
-              <div>
-                <small>ONE SOUND AT A TIME</small>
-                <strong>
-                  A little signal.
-                  <br />A new connection.
-                </strong>
-              </div>
-              <button className="round-play" onClick={onStart} aria-label="Try the listening room">
-                <Play size={24} fill="currentColor" />
-              </button>
-            </div>
-          </div>
-          <div className="visual-caption">
-            <span>LISTEN → RECOGNIZE → GROW</span>
-            <span>600 Hz / GOOD COMPANY</span>
-          </div>
-          <div className="floating-note">
-            <span>LESS COUNTING.</span>
-            <strong>More listening.</strong>
-            <svg viewBox="0 0 100 24" aria-hidden="true">
-              <path d="M2 17 Q26 3 49 14 T98 8" fill="none" stroke="currentColor" strokeWidth="2" />
-            </svg>
-          </div>
-        </div>
-      </section>
-      <section className="intro-strip">
-        <div>
-          <strong>42</strong>
-          <span>
-            little patterns.
-            <br />a whole new language.
-          </span>
-        </div>
-        <div>
-          <strong>
-            10<small>min</small>
-          </strong>
-          <span>
-            a little room
-            <br />
-            in your everyday.
-          </span>
-        </div>
-        <div>
-          <Mark />
-          <span>
-            your pace.
-            <br />
-            your own progress.
-          </span>
-        </div>
-        <p>
-          No rushing.
-          <br />
-          Just a good next step.
-        </p>
-      </section>
-      <section className="home-section">
-        <div className="section-title">
-          <div>
-            <span className="eyebrow">MAKE YOURSELF AT HOME</span>
-            <h2>
-              There’s a way in
-              <br />
-              for every curious ear.
-            </h2>
-          </div>
-          <p>
-            Start from scratch. Pick it back up.
-            <br />
-            Or just play with a little sound.
-          </p>
-        </div>
-        <div className="feature-grid">
-          <button className="feature-card lime" onClick={onPractice}>
-            <span className="card-number">01 / PRACTICE</span>
-            <Headphones className="feature-icon" />
-            <h3>
-              Find your
-              <br />
-              listening rhythm.
-            </h3>
-            <p>A thoughtful mix of recognition, copying and review that follows your progress.</p>
-            <span className="feature-link">
-              Enter the studio <ArrowUpRight size={18} />
-            </span>
-          </button>
-          <button className="feature-card cream" onClick={onWords}>
-            <span className="card-number">02 / WORDS &amp; PHRASES</span>
-            <BookOpen className="feature-icon" />
-            <h3>
-              Find your
-              <br />
-              word rhythm.
-            </h3>
-            <p>Hear a whole word, then follow short phrases and recover a message's meaning.</p>
-            <span className="feature-link">
-              Train with words <ArrowUpRight size={18} />
-            </span>
-          </button>
-          <button className="feature-card sage" onClick={onProsigns}>
-            <span className="card-number">03 / PROSIGN TRAINING</span>
-            <Signal className="feature-icon" />
-            <h3>
-              A joined sound.
-              <br />A clear intention.
-            </h3>
-            <p>
-              Hear the signals that shape a conversation, from a brief wait to a final sign-off.
-            </p>
-            <span className="feature-link">
-              Discover prosigns <ArrowUpRight size={18} />
-            </span>
-          </button>
-          <button className="feature-card cream" onClick={onCallsigns}>
-            <span className="card-number">04 / CALLSIGN TRAINING</span>
-            <Radio className="feature-icon" />
-            <h3>
-              A whole call.
-              <br />A new connection.
-            </h3>
-            <p>
-              Hear a station's identity, build a complete copy, and find your way into an exchange.
-            </p>
-            <span className="feature-link">
-              Train with callsigns <ArrowUpRight size={18} />
-            </span>
-          </button>
-        </div>
-      </section>
-      <section className="closing-note">
-        <span className="eyebrow">YOU DON’T HAVE TO GET IT ALL AT ONCE.</span>
-        <h2>
-          Just listen for
-          <br />
-          <em>the next sound.</em>
-        </h2>
-        <Button onClick={onStart}>
-          Let’s begin <ArrowRight size={18} />
-        </Button>
-        <span className="closing-dots" aria-hidden="true">
-          • — • &nbsp; — — &nbsp; • • •
-        </span>
-      </section>
-    </>
   );
 }
 function GoogleIcon() {
@@ -1658,18 +1599,30 @@ function CharacterPicker({
   );
 }
 function TrainingScreen({
+  snapshot,
+  onLocal,
+  onRecognition,
+  coaching,
+  onFollowUp,
   training,
   session,
   profile,
   onClose,
+  onRepeat,
   onSignin,
   onRetry,
   syncing,
 }: {
+  snapshot: Snapshot;
+  onLocal: () => void;
+  onRecognition: () => void;
+  coaching: ReturnType<typeof blockCoaching>;
+  onFollowUp: (action: FollowUp) => void;
   training: Training;
   session: TrainingView;
   profile: InputProfile;
   onClose: () => void;
+  onRepeat: () => void;
   onSignin: () => void;
   onRetry: () => void;
   syncing: boolean;
@@ -1722,7 +1675,11 @@ function TrainingScreen({
       setDraftCopy(training.view.copy);
     }
   }
+  const pair = session.pair;
   const summary = session.summary;
+  const guided = session.source === 'guided' && canContinue(session.sync);
+  const ready = guided && snapshot.path?.earned === 2 && snapshot.path.next;
+  const synced = session.sync === 'Synced';
   const recognition = session.mode === 'recognition';
   const label: Record<string, string> = {
     loading: 'Preparing your sound',
@@ -1755,13 +1712,27 @@ function TrainingScreen({
   if (session.phase === 'summary' || session.phase === 'finished')
     return (
       <section className="page summary-page">
-        <span className="eyebrow">A LITTLE PRACTICE, KEPT</span>
-        <h1>{summary?.interrupted ? 'A pause in the story.' : 'That’s a little more fluent.'}</h1>
-        <p>
-          {session.phase === 'finished'
-            ? 'Your completed observations stay with you.'
-            : 'Take a moment. Notice what felt a little easier.'}
-        </p>
+        <span className="eyebrow">
+          {session.mode === 'recognition' ? 'RECOGNITION' : 'COPYING'} · SESSION REPORT
+        </span>
+        <h1>
+          {summary?.interrupted
+            ? 'Practice interrupted.'
+            : summary?.completed
+              ? 'Round complete.'
+              : 'Round ended early.'}
+        </h1>
+        {summary?.recognition && (
+          <p>
+            {summary.recognition.missed
+              ? `Listen again to ${[...summary.recognition.missed].join(', ')}. Focus on the whole rhythm before answering.`
+              : summary.targets || summary.recognition.assisted
+                ? session.source === 'demo'
+                  ? 'Continue on this device to learn U, R, E and S.'
+                  : 'Keep listening for each complete rhythm.'
+                : 'No completed answers to review yet.'}
+          </p>
+        )}
         <div className="summary-status">
           <Pill tone={summary?.interrupted ? 'red' : 'green'}>
             {summary?.interrupted
@@ -1778,16 +1749,51 @@ function TrainingScreen({
           </span>
         </div>
         <div className="summary-grid">
-          <article>
-            <span className="eyebrow">YOUR FIRST ATTEMPT</span>
-            <strong>{percent(summary?.attempt)}</strong>
-            <p>The original answers, including corrections.</p>
-          </article>
-          <article>
-            <span className="eyebrow">YOUR FINAL COPY</span>
-            <strong>{percent(summary?.finalAccuracy)}</strong>
-            <p>The transcript you left at the end.</p>
-          </article>
+          {summary?.recognition ? (
+            <>
+              <article>
+                <span className="eyebrow">
+                  {pair ? 'TWO-CHOICE · FIRST ANSWERS' : 'INDEPENDENT'}
+                </span>
+                <strong>
+                  {summary.targets ? `${summary.recognition.correct}/${summary.targets}` : '—'}
+                </strong>
+                <p>
+                  {summary.targets
+                    ? pair
+                      ? 'Manual contrast, not a guided score.'
+                      : `${percent(summary.attempt)} correct without help.`
+                    : 'No independent answers yet.'}
+                </p>
+              </article>
+              <article>
+                <span className="eyebrow">ASSISTED</span>
+                <strong>
+                  {summary.recognition.assisted
+                    ? `${summary.recognition.assistedCorrect}/${summary.recognition.assisted}`
+                    : '—'}
+                </strong>
+                <p>
+                  Practice with help. Separate from independent accuracy.{' '}
+                  {summary.recognition.replays > 0 &&
+                    `Replay requests: ${summary.recognition.replays} (not answers).`}
+                </p>
+              </article>
+            </>
+          ) : (
+            <>
+              <article>
+                <span className="eyebrow">YOUR FIRST ATTEMPT</span>
+                <strong>{percent(summary?.attempt)}</strong>
+                <p>The original answers, including corrections.</p>
+              </article>
+              <article>
+                <span className="eyebrow">YOUR FINAL COPY</span>
+                <strong>{percent(summary?.finalAccuracy)}</strong>
+                <p>The transcript you left at the end.</p>
+              </article>
+            </>
+          )}
         </div>
         <div className="result-notes">
           <div>
@@ -1796,8 +1802,14 @@ function TrainingScreen({
           </div>
           <div>
             <span className="eyebrow">WHAT HAPPENS NEXT</span>
-            <p>{summary?.decision}</p>
-            <p>{summary?.reason}</p>
+            {session.source === 'demo' ? (
+              <p>Repeat the pair here, or sign in to start a guided session with spaced review.</p>
+            ) : (
+              <>
+                <p>{summary?.decision}</p>
+                <p>{summary?.reason}</p>
+              </>
+            )}
             {!!summary?.gaps && <Pill>{summary.gaps} catch-up gaps · assisted</Pill>}
             {summary?.interrupted && <p className="technical-note">{summary.interrupted}</p>}
           </div>
@@ -1808,23 +1820,41 @@ function TrainingScreen({
             matching results on different dates.
           </p>
         )}
+        {guided && <CharacterPath snapshot={snapshot} summary={summary} />}
+        {session.source === 'demo' && (
+          <p>
+            Warm-up only. Guided blocks count toward new sounds. Device progress stays in this
+            browser and won’t transfer to an account.
+          </p>
+        )}
         <div className="summary-actions">
-          {session.phase === 'summary' &&
-          session.source === 'guided' &&
-          session.sync === 'Synced' ? (
+          {ready ? (
+            <Button onClick={onRecognition}>
+              Meet {ready} <ArrowRight size={16} />
+            </Button>
+          ) : session.phase === 'summary' && guided ? (
             <>
-              <Button onClick={() => void training.continue()}>
+              <Button onClick={onRecognition}>Practice recognition</Button>
+              <Button secondary onClick={() => void training.continue()}>
                 Continue <ArrowRight size={16} />
               </Button>
-              <Button secondary onClick={() => training.hold()}>
-                {session.held ? <Play size={16} /> : <Pause size={16} />}{' '}
-                {session.held ? 'Resume countdown' : 'Hold this moment'}
-              </Button>
-              <span>
-                {session.held
-                  ? 'Held. Already saved.'
-                  : `Next step in ${Math.ceil(session.remaining / 1000)}s`}
-              </span>
+              {synced && (
+                <>
+                  <Button secondary onClick={() => training.hold()}>
+                    {session.held ? <Play size={16} /> : <Pause size={16} />}{' '}
+                    {session.held
+                      ? 'Resume countdown'
+                      : coaching
+                        ? 'Hold this moment · see coaching'
+                        : 'Hold this moment'}
+                  </Button>
+                  <span>
+                    {session.held
+                      ? 'Held. Already saved.'
+                      : `Next step in ${Math.ceil(session.remaining / 1000)}s`}
+                  </span>
+                </>
+              )}
             </>
           ) : session.sync.includes('waiting') ? (
             <Button disabled={syncing} onClick={onRetry}>
@@ -1832,14 +1862,32 @@ function TrainingScreen({
               sync
             </Button>
           ) : session.source === 'demo' ? (
-            <Button onClick={onSignin}>
-              Make this your daily practice <ArrowRight size={16} />
-            </Button>
+            <>
+              <Button onClick={onLocal}>
+                Continue on this device <ArrowRight size={16} />
+              </Button>
+              <Button secondary onClick={onRepeat}>
+                <RotateCcw size={16} /> Practice K and M again
+              </Button>
+              <Button secondary onClick={onSignin}>
+                Sign in for guided practice <ArrowRight size={16} />
+              </Button>
+            </>
           ) : null}
           <button className="text-button" onClick={onClose}>
             Finish for now <Square size={13} />
           </button>
         </div>
+        {!ready && coaching && (session.phase === 'finished' || session.held) && (
+          <aside className="pair-practice" aria-label="Block coaching">
+            <span className="eyebrow">Next time</span>
+            <h3>{coaching.title}</h3>
+            <p>{coaching.note}</p>
+            <Button secondary onClick={() => onFollowUp(coaching.action)}>
+              {coaching.label} <ArrowUpRight size={16} />
+            </Button>
+          </aside>
+        )}
         <p className="fine-print">
           {summary?.targets ?? 0} independent targets · latency includes typing · timing estimated
         </p>
@@ -1945,7 +1993,9 @@ function TrainingScreen({
                 {session.answer
                   ? `Response: ${session.answer}`
                   : session.phase === 'waiting'
-                    ? 'Type the character you heard.'
+                    ? profile === 'touch'
+                      ? 'Tap the character you heard.'
+                      : 'Type the character you heard.'
                     : 'Let the sound find its shape.'}
               </p>
               <div className="recognition-feedback" aria-live="polite">
@@ -1973,14 +2023,23 @@ function TrainingScreen({
                   <small>
                     {session.trial?.assisted
                       ? 'Assisted repetition · separate from independent evidence'
-                      : 'Your first answer. No second guessing needed.'}
+                      : session.source === 'demo'
+                        ? 'K or M · listen for the rhythm'
+                        : pair
+                          ? `${pair[0]} or ${pair[1]} · manual contrast`
+                          : 'Your first answer. No second guessing needed.'}
                   </small>
                 )}
               </div>
             </div>
             {profile === 'touch' && (
               <div className="response-keyboard" aria-label="Recognition response keys">
-                {['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM', '1234567890', '.,?/=+'].map((row) => (
+                {(session.source === 'demo'
+                  ? ['KM']
+                  : pair
+                    ? [pair]
+                    : ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM', '1234567890', '.,?/=+']
+                ).map((row) => (
                   <div key={row}>
                     {row.split('').map((c) => (
                       <button
@@ -2118,7 +2177,9 @@ function Tools({
   onCallsigns: () => void;
   onProsigns: () => void;
 }) {
-  const [tool, setTool] = useState('text');
+  const [tool, setTool] = useState(() =>
+    new URLSearchParams(location.search).get('mode') === 'send' ? 'send' : 'text',
+  );
   const [text, setText] = useState('HELLO WORLD');
   const [characters, setCharacters] = useState(SYMBOLS);
   const [count, setCount] = useState(5);
@@ -2159,6 +2220,12 @@ function Tools({
       name: 'Your own words',
       icon: BookOpen,
       description: 'Turn a little text into a little signal.',
+    },
+    {
+      id: 'send',
+      name: 'Sending practice',
+      icon: Hand,
+      description: 'Send by hand and listen to your rhythm.',
     },
     {
       id: 'groups',
@@ -2227,7 +2294,7 @@ function Tools({
       throw error;
     }
   }
-  async function listen() {
+  async function listen(target?: { text: string; speed: number }) {
     if (listenActive.current) {
       listenGeneration.current++;
       listenActive.current = false;
@@ -2239,13 +2306,13 @@ function Tools({
     listenActive.current = true;
     setPlaying(true);
     try {
-      const value = await content();
+      const value = target?.text ?? (await content());
       if (generation !== listenGeneration.current) return;
       setMaterial(value);
       audio.volume = volume;
       audio.frequency = frequency;
       const sound = await audio.play(
-        { text: value, c, e, rescue: false },
+        { text: value, c: target?.speed ?? c, e: target?.speed ?? e, rescue: false },
         () => generation === listenGeneration.current,
       );
       await sound.finished;
@@ -2288,14 +2355,14 @@ function Tools({
   }
   return (
     <section className="page tools-page">
-      <div className="page-heading">
-        <span className="eyebrow">THE LISTENING PLAYGROUND</span>
+      <div className="page-heading station-heading" data-print="key">
+        <span className="eyebrow">Practice tools</span>
         <h1>
-          Make a little
-          <br />
-          <em>room for curiosity.</em>
+          Build your <em>own drill.</em>
         </h1>
-        <p>Your words. Your sounds. A few tools to make them your own.</p>
+        <p>
+          Send with paddles or a straight key, play custom text or copy groups at your own pace.
+        </p>
       </div>
       <div className="tool-layout">
         <aside className="tool-menu" aria-label="Practice tools">
@@ -2325,9 +2392,19 @@ function Tools({
               <h2>{current.name}</h2>
               <p>{current.description}</p>
             </div>
-            <Pill>UNSCORED LISTENING</Pill>
+            <Pill>{tool === 'send' ? 'LOCAL ONLY' : 'UNSCORED LISTENING'}</Pill>
           </div>
-          {tool === 'reference' ? (
+          {tool === 'send' ? (
+            <Suspense fallback={<p>Opening key…</p>}>
+              <StraightKey
+                alphabet={reference}
+                volume={volume}
+                frequency={frequency}
+                disabled={playing}
+                onExample={(text, speed) => void listen({ text, speed })}
+              />
+            </Suspense>
+          ) : tool === 'reference' ? (
             <>
               <p>
                 Tap a character and listen to its whole pattern. These patterns are visible here
@@ -2587,12 +2664,20 @@ function RangeField({
     </label>
   );
 }
+function ReviewHint({ data }: { data: Progress }) {
+  const due = data.characters.filter((c) => c.introduced && c.due).length;
+  return due
+    ? `${due} ${due === 1 ? 'sound is' : 'sounds are'} due for review. Recognition mixes review with other sounds.`
+    : 'No reviews due yet. Short sessions on different days build a clearer picture.';
+}
+
 function ProgressPage({
   user,
   data,
   snapshot,
   profile,
   onProfile,
+  profileBusy,
   range,
   onRange,
   onSignin,
@@ -2603,6 +2688,7 @@ function ProgressPage({
   data: Progress | null;
   snapshot: Snapshot;
   profile: InputProfile;
+  profileBusy: boolean;
   onProfile: (profile: InputProfile) => Promise<void>;
   range: number;
   onRange: (value: number) => Promise<void>;
@@ -2623,18 +2709,16 @@ function ProgressPage({
   if (!user)
     return (
       <section className="page">
-        <div className="page-heading">
-          <span className="eyebrow">YOUR OWN KIND OF PROGRESS</span>
+        <div className="page-heading station-heading" data-print="landscape">
+          <span className="eyebrow">Character progress</span>
           <h1>
-            Small steps.
-            <br />
-            <em>A longer story.</em>
+            Track your <em>listening.</em>
           </h1>
           <p>
-            Sign in to keep your practice, find recurring patterns, and watch your listening grow.
+            Sign in to see which characters need review and how your copying changes with speed.
           </p>
           <Button onClick={onSignin}>
-            Make a little beginning <ArrowRight size={16} />
+            Sign in to see progress <ArrowRight size={16} />
           </Button>
         </div>
         <div className="empty-illustration">
@@ -2667,19 +2751,19 @@ function ProgressPage({
   }
   return (
     <section className="page progress-page">
-      <div className="page-heading">
-        <span className="eyebrow">A LITTLE MORE THAN YESTERDAY</span>
+      <div className="page-heading station-heading" data-print="landscape">
+        <span className="eyebrow">Character progress</span>
         <h1>
-          Your listening,
-          <br />
-          <em>taking shape.</em>
+          Your listening, <em>over time.</em>
         </h1>
-        <p>Real practice. Specific conditions. A story that belongs to you.</p>
+        <p>{data && <ReviewHint data={data} />}</p>
       </div>
       <div className="progress-toolbar">
         <div className="segmented">
           <button
             className={profile === 'keyboard' ? 'selected' : ''}
+            disabled={profileBusy}
+            aria-pressed={profile === 'keyboard'}
             onClick={() => void onProfile('keyboard')}
           >
             <Keyboard size={15} />
@@ -2687,6 +2771,8 @@ function ProgressPage({
           </button>
           <button
             className={profile === 'touch' ? 'selected' : ''}
+            disabled={profileBusy}
+            aria-pressed={profile === 'touch'}
             onClick={() => void onProfile('touch')}
           >
             <Hand size={15} />
@@ -2728,6 +2814,41 @@ function ProgressPage({
           <span>next character / overall WPM</span>
         </div>
       </div>
+      {data?.recall && (
+        <section className="recall-sheet" aria-label="Delayed recall">
+          <span className="eyebrow">Delayed recall · all blocks</span>
+          <h3>What stayed with you?</h3>
+          <p>
+            Each sound starts with its first independent answer. Compare the same sounds at the same
+            speed, using your {profile} history.
+          </p>
+          <div className="recall-windows">
+            {data.recall.map((w) => (
+              <div key={w.day}>
+                <b>Day {w.day}</b>
+                <strong>
+                  {w.returned ? `${w.correct} / ${w.returned} correct` : 'No retest yet'}
+                </strong>
+                {w.returned > 0 && (
+                  <span>
+                    Originally {w.baseline_correct} / {w.returned} correct
+                  </span>
+                )}
+                <span>
+                  {w.returned} of {w.reached} sounds retested
+                </span>
+              </div>
+            ))}
+          </div>
+          <details>
+            <summary>How these comparisons work</summary>
+            Only the first response to each sound per completed guided recognition block can count.
+            Assisted or interrupted trials are excluded. We use the first matching answer 1, 7–8 or
+            30–33 full days later under the current policy. Missing retests are not mistakes.
+            Practice in between can affect the result.
+          </details>
+        </section>
+      )}
       <div className="graph-grid">
         {data?.graphs.map((graph, i) => (
           <article className="graph-card" key={graph.title}>
@@ -2979,6 +3100,7 @@ function Settings({
         method: 'POST',
         body: JSON.stringify({ confirmation, owner: user.id, epoch: resetEpoch }),
       });
+      forgetFocus(resetEpoch);
       if (user) await clearLanguage(user.id).catch(() => {});
       setAction(null);
       setConfirmation('');
@@ -2993,14 +3115,12 @@ function Settings({
   }
   return (
     <section className="page settings-page">
-      <div className="page-heading">
-        <span className="eyebrow">MAKE YOURSELF COMFORTABLE</span>
+      <div className="page-heading station-heading" data-print="radio">
+        <span className="eyebrow">Settings</span>
         <h1>
-          Your sound.
-          <br />
-          <em>Your little space.</em>
+          Your sound, <em>your data.</em>
         </h1>
-        <p>A few things to help you settle in.</p>
+        <p>Adjust the tone and volume, manage your account or back up your practice.</p>
       </div>
       <div className="settings-grid">
         <article className="settings-card">

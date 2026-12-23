@@ -16,9 +16,7 @@ test('leaving a pending legacy callsign drill cannot start delayed practice', as
   await page.getByRole('button', { name: 'Try copying', exact: true }).click();
   await page.getByRole('button', { name: 'The studio', exact: true }).click();
   await page.waitForTimeout(650);
-  await expect(
-    page.getByRole('heading', { name: 'Small sounds. Endless possibilities.' }),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Learn Morse by ear.' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Finish practice', exact: true })).toHaveCount(0);
 });
 
@@ -140,4 +138,22 @@ test('signal environments stop every layer and restore a clean audio graph', asy
     await page.evaluate(() => (window as any).environmentProbe.service.environmentNodes.length),
   ).toBe(0);
   await page.evaluate(() => (window as any).environmentProbe.service.close());
+});
+
+test('the studio defers radio code and offers a reload if it is unavailable', async ({ page }) => {
+  let requested = false;
+  await page.route('**/src/CallsignPractice.tsx*', (route) => {
+    requested = true;
+    return route.abort();
+  });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  expect(requested).toBe(false);
+  await page.goto('/callsigns');
+  await expect(
+    page.getByRole('heading', { name: 'Callsign training could not be opened.' }),
+  ).toBeVisible();
+  await page.unroute('**/src/CallsignPractice.tsx*');
+  await page.getByRole('button', { name: 'Reload page' }).click();
+  await expect(page.getByRole('region', { name: 'Callsign training' })).toBeVisible();
 });
