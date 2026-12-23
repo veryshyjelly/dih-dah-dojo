@@ -532,6 +532,36 @@ test('each revision starts its local write immediately even while prior synchron
   }
 });
 
+test('callsign options keep compact checkboxes beside their clickable labels', async ({ page }) => {
+  const fixture = await accountFixture(page);
+  try {
+    await page.goto('/callsigns');
+    for (const colorScheme of ['dark', 'light'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
+      for (const width of [320, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        for (const name of ['Rotate operators', 'Adapt signal conditions']) {
+          const checkbox = page.getByRole('checkbox', { name: new RegExp(name) });
+          await expect(checkbox).toBeVisible();
+          const heading = page.getByText(name, { exact: true });
+          const box = (await checkbox.boundingBox())!;
+          const title = (await heading.boundingBox())!;
+          expect(box.width).toBeLessThanOrEqual(24);
+          expect(box.height).toBeLessThanOrEqual(24);
+          expect(box.x + box.width).toBeLessThan(title.x);
+          expect(Math.abs(box.y - title.y)).toBeLessThan(8);
+          await heading.click();
+          await expect(checkbox).toBeChecked();
+          await checkbox.uncheck();
+        }
+      }
+    }
+  } finally {
+    fixture.close();
+  }
+});
+
 test('rotation changes operators between calls, never during replays', async ({ page }) => {
   const fixture = await accountFixture(page);
   try {

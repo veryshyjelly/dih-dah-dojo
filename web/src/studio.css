@@ -506,26 +506,6 @@ main .callsign-practice .callsign-text-action {
   color: var(--muted);
   font-size: 15px;
 }
-.station-rotation {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  margin-block: 18px;
-  cursor: pointer;
-}
-.station-rotation input {
-  accent-color: var(--theme-accent-text);
-  width: 18px;
-  height: 18px;
-  flex-shrink: 0;
-}
-.station-rotation small {
-  display: block;
-  font-size: 14px;
-  line-height: 1.55;
-  color: var(--muted);
-  margin-top: 5px;
-}
 .qso-reply {
   background: var(--theme-soft-background);
   padding: clamp(14px, 2.2vw, 24px);
