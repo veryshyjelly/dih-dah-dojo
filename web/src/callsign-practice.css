@@ -126,7 +126,8 @@
   gap: 20px;
   margin: 28px 0;
 }
-.callsign-config-card label,
+.callsign-config-grid label,
+.callsign-pace-fields label,
 .callsign-answer-form label {
   display: flex;
   flex-direction: column;
@@ -135,7 +136,7 @@
   font-size: 10px;
   min-width: 0;
 }
-.callsign-config-card label small {
+.callsign-config-grid label small {
   font-size: 9px;
   line-height: 1.7;
 }
@@ -155,7 +156,7 @@
   flex-shrink: 0;
   margin-top: 2px;
 }
-.callsign-config-card input,
+.callsign-config-card input[type='number'],
 .callsign-config-card select {
   border: 1px solid var(--line);
   border-radius: 9px;
@@ -190,6 +191,29 @@
   grid-template-columns: 1fr 1fr;
   gap: 16px;
   flex: 0 0 245px;
+}
+.station-rotation {
+  display: flex;
+  align-items: flex-start;
+  font-size: 16px;
+  line-height: 1.4;
+  gap: 10px;
+  margin-block: 18px;
+  cursor: pointer;
+}
+.station-rotation input {
+  accent-color: var(--theme-accent-text);
+  margin: 2px 0 0;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.station-rotation small {
+  display: block;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--muted);
+  margin-top: 5px;
 }
 .callsign-speed-choice {
   display: flex;
