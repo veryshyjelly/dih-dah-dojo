@@ -95,6 +95,33 @@ allow at least 30 seconds for process shutdown.
 The service no longer writes rotating SQLite files. Use a controlled PostgreSQL
 checkpoint for maintenance; this release does not install scheduled backups.
 
+### Public API images
+
+After tests, the upstream `main` push builds the API on native Linux ARM64 and
+publishes it to [Docker Hub](https://hub.docker.com/r/veryshyjelly/dih_dah_dojo).
+This is the API only, not the Cloudflare Worker or a database snapshot. Use a
+Docker Hub access token for `veryshyjelly` with Read & Write (not Delete):
+
+```sh
+gh secret set DOCKERHUB_TOKEN --repo veryshyjelly/dih-dah-dojo --env production
+```
+
+Supply it only at the prompt. The protected environment is restricted to main.
+Neither PRs nor manual frontend dispatches publish images. Retry a failed publish
+by rerunning the latest main push. Tags use `git-<sha>-<run-id>-<attempt>`;
+they identify builds, not production releases. There is no `latest` dependency.
+Use the successful `Docker Hub sha256:…` job's digest to pull:
+
+```sh
+docker pull --platform linux/arm64 "docker.io/veryshyjelly/dih_dah_dojo@$DIGEST"
+```
+
+Review workflow and Dockerfile checksums with the corresponding Cantor build
+policy. Cantor verifies the main run, image digest, platform and revision, then
+applies its existing source and rollout checks. Publication alone never upgrades
+Kubernetes. Keep active and rollback digests available. No registry push token
+belongs on the cluster.
+
 ### Coordinating a contract change
 
 Main pushes that change `web/server/app.ts` build and test both artifacts but

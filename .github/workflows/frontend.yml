@@ -178,6 +178,9 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'veryshyjelly/dih-dah-dojo'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
+    environment: production
+    outputs:
+      digest: ${{ steps.publish.outputs.digest }}
     permissions:
       contents: read
     steps:
@@ -195,11 +198,49 @@ jobs:
             docker buildx build --platform linux/arm64 --provenance=false \
               --label "org.opencontainers.image.revision=$GITHUB_SHA" \
               --output "type=oci,dest=$RUNNER_TEMP/dojo.tar" -
-      - name: Hand off the OCI archive without registry credentials
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: oci-dojo-${{ github.sha }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/dojo.tar
-          compression-level: 0
-          if-no-files-found: error
-          retention-days: 1
+      - name: Install the registry client
+        run: |
+          if ! command -v skopeo >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends skopeo
+          fi
+      - name: Publish the approved API image to Docker Hub
+        id: publish
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          : "${DOCKERHUB_TOKEN:?Set DOCKERHUB_TOKEN in production}"
+          test "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          archive="oci-archive:$RUNNER_TEMP/dojo.tar"
+          image=docker.io/veryshyjelly/dih_dah_dojo
+          tag="git-$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          skopeo inspect "$archive" | jq -e --arg rev "$GITHUB_SHA" '
+            .Os == "linux" and .Architecture == "arm64" and
+            .Labels["org.opencontainers.image.revision"] == $rev' >/dev/null
+          umask 077
+          auth="$RUNNER_TEMP/hub-auth.json"
+          trap 'rm -f "$auth"' EXIT
+          printf '%s' "$DOCKERHUB_TOKEN" | skopeo login --authfile "$auth" \
+            --username veryshyjelly --password-stdin docker.io
+          unset DOCKERHUB_TOKEN
+          skopeo copy --dest-authfile "$auth" --preserve-digests \
+            --digestfile "$RUNNER_TEMP/digest" "$archive" "docker://$image:$tag"
+          digest=$(cat "$RUNNER_TEMP/digest")
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          test "$(skopeo inspect --no-creds --no-tags --format '{{.Digest}}' "docker://$image@$digest")" = "$digest"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+  published-dojo:
+    # Cantor reads this exact job name from the successful main push.
+    name: Docker Hub ${{ needs.candidate-dojo.outputs.digest }}
+    needs: candidate-dojo
+    runs-on: ubuntu-24.04
+    permissions: {}
+    timeout-minutes: 5
+    steps:
+      - env:
+          DIGEST: ${{ needs.candidate-dojo.outputs.digest }}
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "docker.io/veryshyjelly/dih_dah_dojo@$DIGEST" >> "$GITHUB_STEP_SUMMARY"

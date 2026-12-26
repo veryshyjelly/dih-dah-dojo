@@ -1,22 +1,15 @@
-# Build the Dojo API (not the static Worker) on GitHub
+# Publish the Dojo API on Docker Hub
 
 ## Why
-
-Current builds compete with Cantor's live workloads. Keep private registry hosting and operator-controlled promotion on Cantor, but move compilation to GitHub-hosted ARM64 runners.
+A public API image can go directly from hosted CI to the cluster without a private registry copy.
 
 ## What Changes
-
-- After the existing checks on a main push, export a revision-labelled OCI candidate from the approved input set. Keep it available for one day for private pull-based transfer.
-- Do not give runners registry credentials or deploy images on publication. Existing application behavior, state, and release choices are unchanged.
+- Publish the approved Linux ARM64 runtime after main push checks. Bind the exact manifest digest to the run.
+- Keep the Docker Hub write token in the production environment and release authority on Cantor.
 
 ## Capabilities
-
 ### New Capabilities
-- `hosted-image-build`: gated Linux ARM64 candidate production and transfer.
-
-### Modified Capabilities
-None.
+- `hosted-image-build`: gated Linux ARM64 publication and transfer.
 
 ## Impact
-
-GitHub Actions runner minutes, transient artifact storage, and a separate read-only importer in the private infrastructure repository. No registry endpoint is exposed. No change to user-facing behavior or runtime secrets.
+Public image storage, one production secret and coordinated infrastructure admission policy. No application, schema or Worker behavior change.

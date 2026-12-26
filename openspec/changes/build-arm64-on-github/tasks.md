@@ -1,3 +1,4 @@
 ## 1. Hosted build
-- [x] 1.1 Verify the main-push and input gates and validate the pinned workflow.
-- [ ] 1.2 Confirm hosted output, verified private import and unchanged deployment pins.
+- [x] 1.1 Gate protected publication on the source, recipe, platform and main push checks.
+- [x] 1.2 Preserve the digest and expose it for independent verification.
+- [ ] 1.3 Verify a successful main push and the matching Cantor admission in production.
