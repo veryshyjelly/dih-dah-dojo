@@ -1,11 +1,11 @@
 ## Context
-The Dojo API (not the static Worker) uses a private cluster-only Zot registry. The previous host build used a reviewed tree, a fixed Dockerfile hash and manual promotion.
+The Dojo API is public. Its first hosted build handed a short-lived OCI archive to a private registry. Docker Hub now serves the reviewed image directly.
 
 ## Goals / Non-Goals
-Retain those controls and CI eligibility. Do not add GHCR, a public push endpoint, a self-hosted build runner, or any automatic rollout.
+Keep native ARM64 builds, explicit inputs, the approved Dockerfile and separate release checks. Do not publish the Worker, account data or credentials, or give CI cluster access.
 
 ## Decisions
-Use a native ARM64 BuildKit container, an explicit git archive and a one-day uncompressed artifact wrapper around compressed OCI layers. Bind the archive to the run attempt and commit. Cantor verifies the GitHub metadata, digest, platform, revision and reviewed workflow before copying with Skopeo. Local retention is separate from build credentials and must spare current and rollback pins.
+Export the revision-labelled image locally on the runner. Authenticate only in the protected publication step, preserve the manifest digest and verify anonymous access by digest. A separate job exposes that digest through the successful main push's Jobs API. Cantor verifies provenance before considering the pinned image; it never deploys by tag.
 
 ## Risks / Trade-offs
-Temporary storage and private runner minutes count against GitHub allowances. A failed build, exhausted disk or expired artifact requires a rerun, not an on-host fallback. Removing the job stops future exports without touching deployed images.
+Public layers must contain only distributable runtime files. Retain rollback images. Hub outages or anonymous rate limits may delay new pulls. Retry the latest main push on publication failure without building on the host.

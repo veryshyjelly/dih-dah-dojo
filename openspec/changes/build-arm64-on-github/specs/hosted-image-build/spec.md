@@ -10,12 +10,12 @@ CI SHALL use GitHub-hosted ARM64 Linux for image builds, gate publication on suc
 
 #### Scenario: Qualified push
 - **WHEN** a main push passes checks and an image is due for a build
-- **THEN** CI exports a temporary OCI archive labelled with the exact revision, leaving deployment to explicit operator review
+- **THEN** CI publishes the revision-labelled API to Docker Hub and records the exact digest in a successful job name for independent release checks
 
 #### Scenario: Untrusted or unsuccessful run
 - **WHEN** a pull request, non-main run, failed check or unreviewed Dockerfile is encountered
 - **THEN** no eligible registry candidate is published
 
 #### Scenario: Incomplete transfer
-- **WHEN** an artifact expires or fails integrity checks
+- **WHEN** publication, anonymous access or digest verification fails
 - **THEN** no candidate receipt is advanced and the existing release remains usable
